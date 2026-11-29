@@ -1,14 +1,15 @@
-import {
-  PrismaClient,
-  AuditActionType,
-  OwiStatus,
-} from "../../generated/client.js";
+import { ObjectId } from "mongodb";
+import { AuditActionType, PrismaClient } from "../../generated/client.js";
 import { PrismaPg } from "@prisma/adapter-pg";
-import "dotenv/config";
 import { type Request, type Response } from "express";
 import jwt from "jsonwebtoken";
 import { createAuditLog } from "../../utils/Audit.js";
-import OwiStageSpec from "../../models/OwiStageSpec.js"; // Adjust path to your Mongoose model
+import { getMongoDb } from "../../lib/mongo.js"; // adjust path to your getMongoDb helper
+import {
+  STAGE_STATUS_VALUES,
+  type StageExecutionMode,
+  type StageStatus,
+} from "../../models/OwiStageSpec.js";
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({
@@ -19,175 +20,704 @@ const prisma = new PrismaClient({
 interface AccessTokenPayload extends jwt.JwtPayload {
   id?: string;
   userId?: string;
-  email?: string;
-  role?: string;
-  status?: string;
 }
 
-const sanitizeToken = (rawToken: string): string => {
-  return rawToken.trim().replace(/^"(.*)"$/, "$1");
-};
+interface AccessTokenPayload extends jwt.JwtPayload {
+  id?: string;
+  userId?: string;
+}
 
-const getAccessToken = (req: Request): string => {
+const VALID_EXECUTION_MODES: readonly StageExecutionMode[] = [
+  "IN_HOUSE",
+  "OUTSOURCED",
+];
+
+const sanitizeToken = (rawToken: string): string =>
+  rawToken.trim().replace(/^"(.*)"$/, "$1");
+
+const getUserId = (req: Request): string | undefined => {
   const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return undefined;
 
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    throw new Error("Access token is required");
-  }
-
-  const token = sanitizeToken(authHeader.slice(7));
-  if (!token) {
-    throw new Error("Access token is required");
-  }
-
-  return token;
-};
-
-const getUserId = (accessToken: string): string => {
   const secret = process.env.ACCESS_TOKEN_SECRET;
+  if (!secret) return undefined;
 
-  if (!secret) {
-    throw new Error("ACCESS_TOKEN_SECRET is not configured");
+  try {
+    const token = sanitizeToken(authHeader.slice(7));
+    const decoded = jwt.verify(token, secret) as AccessTokenPayload;
+    return decoded.id ?? decoded.userId;
+  } catch {
+    return undefined;
   }
-
-  const decoded = jwt.verify(accessToken, secret) as AccessTokenPayload;
-  const userId = decoded.id ?? decoded.userId;
-
-  if (!userId) {
-    throw new Error("User ID not found in access token");
-  }
-
-  return userId;
 };
 
-const getParamString = (value: unknown, label = "ID"): string => {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new Error(`Invalid ${label}`);
-  }
-  return value.trim();
+const extractRecordId = (body: Record<string, unknown>): string | undefined => {
+  const raw =
+    body.owiStageSpecId ?? body.mongoId ?? body._id ?? body.recordId;
+  return typeof raw === "string" && raw.trim() ? raw.trim() : undefined;
 };
 
-const logOwiActivity = async (
+const isPlainObject = (val: unknown): val is Record<string, unknown> =>
+  typeof val === "object" && val !== null && !Array.isArray(val);
+
+const logStageAudit = async (
   req: Request,
   actionType: AuditActionType,
-  actionDetails: string,
-  performedBy?: string
+  actionDetails: string
 ) => {
   try {
     await createAuditLog({
       req,
       actionType,
       actionDetails,
-      performedBy,
+      performedBy: getUserId(req),
     });
-  } catch (error) {
-    console.error("OWI audit logging failed:", error);
+  } catch (auditErr) {
+    console.error("Stage audit logging failed:", auditErr);
   }
 };
 
-// ==========================================
-// GET STAGES BY POSTGRES OWI ID
-// ==========================================
-
-export const getStagesById = async (req: Request, res: Response) => {
+// 1. GET ALL STAGES
+export const getAllStages = async (req: Request, res: Response) => {
   try {
-    const accessToken = getAccessToken(req);
-    const userId = getUserId(accessToken);
+    const source = {
+      ...(req.params as Record<string, unknown>),
+      ...(req.query as Record<string, unknown>),
+      ...(isPlainObject(req.body) ? req.body : {}),
+    };
 
-    // Supports route param `:id` or `:postgresOwiId`, plus optional `icnNo` query/body check
-    const rawId = req.params.id ?? req.params.postgresOwiId;
-    const postgresOwiId = getParamString(rawId, "OWI ID");
+    const rawPostgresOwiId = source.postgresOwiId;
+    const postgresOwiId =
+      typeof rawPostgresOwiId === "string" ? rawPostgresOwiId.trim() : "";
 
-    const rawIcnNo = req.query.icnNo ?? req.body?.icnNo;
+    if (!postgresOwiId) {
+      return res.status(400).json({
+        success: false,
+        description: "Invalid payload: 'postgresOwiId' is required.",
+      });
+    }
+
+    const db = await getMongoDb();
+    const collection = db.collection("orderworkinginstructions");
+
+    const docs = await collection
+      .find({ postgresOwiId })
+      .sort({ version: -1, createdAt: -1 })
+      .toArray();
+
+    if (!docs.length) {
+      return res.status(404).json({
+        success: false,
+        description: `No records found with postgresOwiId '${postgresOwiId}' in orderworkinginstructions.`,
+      });
+    }
+
+    const records = docs.map((doc) => {
+      const sortedStages = Array.isArray(doc.stages)
+        ? [...doc.stages].sort(
+            (a, b) => Number(a?.sequence ?? 0) - Number(b?.sequence ?? 0)
+          )
+        : [];
+
+      return {
+        recordId: String(doc._id),
+        postgresOwiId: doc.postgresOwiId,
+        version: doc.version ?? null,
+        isActive: doc.isActive ?? null,
+        count: sortedStages.length,
+        stages: sortedStages,
+      };
+    });
+
+    const stages = records.flatMap((rec) =>
+      rec.stages.map((stage) => ({
+        ...stage,
+        recordId: rec.recordId,
+        version: rec.version,
+      }))
+    );
+
+    await logStageAudit(
+      req,
+      "READ" as AuditActionType,
+      `Fetched ${stages.length} stage(s) across ${records.length} record(s) for postgresOwiId ${postgresOwiId}`
+    );
+
+    return res.status(200).json({
+      success: true,
+      postgresOwiId,
+      recordCount: records.length,
+      count: stages.length,
+      records,
+      stages,
+    });
+  } catch (error: any) {
+    console.error("Get All Stages Error:", error);
+    return res.status(500).json({
+      success: false,
+      description: error?.message || "Failed to retrieve stages.",
+    });
+  }
+};
+
+// 2. CREATE STAGE
+export const createStage = async (req: Request, res: Response) => {
+  try {
+    const body = isPlainObject(req.body) ? req.body : {};
+    const stagePayload = isPlainObject(body.stage) ? body.stage : body;
+
+    const paramsObj = isPlainObject(req.params) ? req.params : {};
+    const queryObj = isPlainObject(req.query) ? req.query : {};
+
+    const rawPostgresOwiId =
+      body.postgresOwiId ??
+      stagePayload.postgresOwiId ??
+      queryObj.postgresOwiId ??
+      paramsObj.postgresOwiId;
+
+    const rawIcnNo =
+      paramsObj.icnNo ??
+      queryObj.icnNo ??
+      body.icnNo ??
+      stagePayload.icnNo;
+
+    let resolvedPostgresOwiId =
+      typeof rawPostgresOwiId === "string" && rawPostgresOwiId.trim()
+        ? rawPostgresOwiId.trim()
+        : undefined;
+
     const icnNo =
       typeof rawIcnNo === "string" && rawIcnNo.trim()
         ? rawIcnNo.trim()
         : undefined;
 
-    // 1. Fetch OWI record from PostgreSQL via Prisma
-    const owiRecord = await prisma.orderWorkingInstruction.findUnique({
-      where: { id: postgresOwiId },
-    });
+    if (!resolvedPostgresOwiId) {
+      if (!icnNo) {
+        return res.status(400).json({
+          success: false,
+          description:
+            "Invalid payload: provide 'postgresOwiId' in the body or 'icnNo' in the request parameters.",
+        });
+      }
 
-    if (!owiRecord) {
-      return res.status(404).json({
-        success: false,
-        message: `OrderWorkingInstruction with ID ${postgresOwiId} not found.`,
+      const owiRecord = await prisma.orderWorkingInstruction.findFirst({
+        where: { icnNo },
+        orderBy: [{ isActive: "desc" }, { version: "desc" }, { createdAt: "desc" }],
+        select: { id: true, mongoPayloadId: true, icnNo: true, version: true },
       });
+
+      if (!owiRecord) {
+        return res.status(404).json({
+          success: false,
+          description: `No OrderWorkingInstruction found in PostgreSQL for icnNo '${icnNo}'.`,
+        });
+      }
+
+      resolvedPostgresOwiId = owiRecord.id;
     }
 
-    // Optional exact match check when icnNo is supplied
-    if (icnNo && owiRecord.icnNo !== icnNo) {
+    const stageCode =
+      typeof stagePayload.stageCode === "string"
+        ? stagePayload.stageCode.trim()
+        : "";
+    const stageName =
+      typeof stagePayload.stageName === "string"
+        ? stagePayload.stageName.trim()
+        : "";
+    const sequence =
+      typeof stagePayload.sequence === "number" &&
+      Number.isFinite(stagePayload.sequence)
+        ? stagePayload.sequence
+        : undefined;
+
+    if (!stageCode || !stageName || sequence === undefined) {
       return res.status(400).json({
         success: false,
-        message: `OWI ${postgresOwiId} does not belong to ICN ${icnNo}.`,
+        description:
+          "Invalid payload: 'stageCode', 'stageName', and numeric 'sequence' are required.",
       });
     }
 
-    // 2. Enforce that the OWI is approved and locked/active before exposing stages
-    // Adjust enum values if your OwiStatus enum uses LOCKED / APPROVED separately
-    const isApproved = owiRecord.status === OwiStatus.APPROVED;
-    const isLockedOrActive =
-      owiRecord.isActive === true &&
-      (String(owiRecord.status) === "LOCKED" ||
-        String(owiRecord.status) === "APPROVED_LOCKED" ||
-        owiRecord.status === OwiStatus.APPROVED);
+    const executionMode: StageExecutionMode =
+      typeof stagePayload.executionMode === "string" &&
+      VALID_EXECUTION_MODES.includes(
+        stagePayload.executionMode as StageExecutionMode
+      )
+        ? (stagePayload.executionMode as StageExecutionMode)
+        : "IN_HOUSE";
 
-    if (!isApproved || !isLockedOrActive) {
-      await logOwiActivity(
-        req,
-        "READ" as AuditActionType,
-        `Blocked stage fetch for OWI ${postgresOwiId} (ICN: ${owiRecord.icnNo}) due to status ${owiRecord.status}`,
-        userId
-      );
+    const processorId =
+      typeof stagePayload.processorId === "string"
+        ? stagePayload.processorId.trim() || null
+        : null;
 
-      return res.status(409).json({
-        success: false,
-        message: `OWI must be APPROVED and LOCKED to access stages. Current status: ${owiRecord.status}.`,
-      });
-    }
+    const status: StageStatus =
+      typeof stagePayload.status === "string" &&
+      STAGE_STATUS_VALUES.includes(stagePayload.status as StageStatus)
+        ? (stagePayload.status as StageStatus)
+        : "Unchecked";
 
-    // 3. Query MongoDB stage spec using postgresOwiId (and version)
-    const stageSpec = await OwiStageSpec.findOne({
-      postgresOwiId: owiRecord.id,
-      version: owiRecord.version,
-    }).lean();
+    const details = isPlainObject(stagePayload.details)
+      ? stagePayload.details
+      : {};
+    const qa = isPlainObject(stagePayload.qa) ? stagePayload.qa : {};
 
-    if (!stageSpec) {
-      return res.status(404).json({
-        success: false,
-        message: `MongoDB stage specification not found for OWI ${postgresOwiId} (version ${owiRecord.version}).`,
-      });
-    }
+    const db = await getMongoDb();
+    const collection = db.collection("orderworkinginstructions");
 
-    const sortedStages = [...(stageSpec.stages ?? [])].sort(
-      (a, b) => a.sequence - b.sequence
+    const doc = await collection.findOne(
+      { postgresOwiId: resolvedPostgresOwiId },
+      { sort: { isActive: -1, version: -1, createdAt: -1 } }
     );
 
-    await logOwiActivity(
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        description: `MongoDB record with postgresOwiId '${resolvedPostgresOwiId}' not found in orderworkinginstructions.`,
+      });
+    }
+
+    const existingStages = Array.isArray(doc.stages) ? doc.stages : [];
+    const duplicate = existingStages.some(
+      (s: Record<string, unknown>) =>
+        s.stageCode === stageCode || s.sequence === sequence
+    );
+
+    if (duplicate) {
+      return res.status(409).json({
+        success: false,
+        description: `A stage with stageCode '${stageCode}' or sequence ${sequence} already exists for postgresOwiId '${resolvedPostgresOwiId}'.`,
+      });
+    }
+
+    const newStage = {
+      stageCode,
+      stageName,
+      sequence,
+      executionMode,
+      processorId,
+      status,
+      details,
+      qa,
+    };
+
+    await collection.updateOne(
+      { _id: doc._id },
+      {
+        $push: { stages: newStage } as any,
+        $set: { updatedAt: new Date() },
+      }
+    );
+
+    await logStageAudit(
       req,
-      "READ" as AuditActionType,
-      `Fetched ${sortedStages.length} stages for OWI ${owiRecord.id} (ICN: ${owiRecord.icnNo}, v${owiRecord.version})`,
-      userId
+      "CREATE" as AuditActionType,
+      `Created stage ${stageCode} (seq ${sequence}) for postgresOwiId ${resolvedPostgresOwiId} (mongoId=${String(doc._id)}) with status=${status}`
+    );
+
+    return res.status(201).json({
+      success: true,
+      description: `Stage '${stageCode}' created.`,
+      postgresOwiId: resolvedPostgresOwiId,
+      mongoRecordId: String(doc._id),
+      stage: newStage,
+    });
+  } catch (error: any) {
+    console.error("Create Stage Error:", error);
+    return res.status(500).json({
+      success: false,
+      description: error?.message || "Failed to create stage.",
+    });
+  }
+};
+
+export const updateStage = async (req: Request, res: Response) => {
+  try {
+    const body = isPlainObject(req.body) ? req.body : {};
+    const stagePayload = isPlainObject(body.stage) ? body.stage : body;
+
+    const paramsObj = isPlainObject(req.params) ? req.params : {};
+    const queryObj = isPlainObject(req.query) ? req.query : {};
+
+    const rawPostgresOwiId =
+      body.postgresOwiId ??
+      stagePayload.postgresOwiId ??
+      queryObj.postgresOwiId ??
+      paramsObj.postgresOwiId;
+
+    const rawIcnNo =
+      paramsObj.icnNo ??
+      queryObj.icnNo ??
+      body.icnNo ??
+      stagePayload.icnNo;
+
+    let resolvedPostgresOwiId =
+      typeof rawPostgresOwiId === "string" && rawPostgresOwiId.trim()
+        ? rawPostgresOwiId.trim()
+        : undefined;
+
+    const icnNo =
+      typeof rawIcnNo === "string" && rawIcnNo.trim()
+        ? rawIcnNo.trim()
+        : undefined;
+
+    if (!resolvedPostgresOwiId) {
+      if (!icnNo) {
+        return res.status(400).json({
+          success: false,
+          description:
+            "Invalid payload: provide 'postgresOwiId' in the body or 'icnNo' in the request parameters.",
+        });
+      }
+
+      const owiRecord = await prisma.orderWorkingInstruction.findFirst({
+        where: { icnNo },
+        orderBy: [{ isActive: "desc" }, { version: "desc" }, { createdAt: "desc" }],
+        select: { id: true, icnNo: true, version: true },
+      });
+
+      if (!owiRecord) {
+        return res.status(404).json({
+          success: false,
+          description: `No OrderWorkingInstruction found in PostgreSQL for icnNo '${icnNo}'.`,
+        });
+      }
+
+      resolvedPostgresOwiId = owiRecord.id;
+    }
+
+    const targetStageName =
+      typeof body.targetStageName === "string" && body.targetStageName.trim()
+        ? body.targetStageName.trim()
+        : typeof stagePayload.targetStageName === "string" &&
+            stagePayload.targetStageName.trim()
+          ? stagePayload.targetStageName.trim()
+          : typeof stagePayload.stageName === "string" &&
+              stagePayload.stageName.trim()
+            ? stagePayload.stageName.trim()
+            : undefined;
+
+    const matchStageCode =
+      typeof body.targetStageCode === "string" && body.targetStageCode.trim()
+        ? body.targetStageCode.trim()
+        : typeof stagePayload.stageCode === "string" &&
+            stagePayload.stageCode.trim()
+          ? stagePayload.stageCode.trim()
+          : undefined;
+
+    const matchSequence =
+      typeof body.targetSequence === "number"
+        ? body.targetSequence
+        : typeof stagePayload.sequence === "number"
+          ? stagePayload.sequence
+          : undefined;
+
+    if (!targetStageName && !matchStageCode && matchSequence === undefined) {
+      return res.status(400).json({
+        success: false,
+        description:
+          "Invalid payload: 'stageName' (or 'stageCode' / 'sequence') is required to identify the stage to update.",
+      });
+    }
+
+    const db = await getMongoDb();
+    const collection = db.collection("orderworkinginstructions");
+
+    const doc = await collection.findOne(
+      { postgresOwiId: resolvedPostgresOwiId },
+      { sort: { isActive: -1, version: -1, createdAt: -1 } }
+    );
+
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        description: `MongoDB record with postgresOwiId '${resolvedPostgresOwiId}' not found in orderworkinginstructions.`,
+      });
+    }
+
+    const stages = Array.isArray(doc.stages) ? doc.stages : [];
+    const normalizedTargetName = targetStageName?.toLowerCase();
+
+    const stageIndex = stages.findIndex((s: Record<string, unknown>) => {
+      if (normalizedTargetName && typeof s.stageName === "string") {
+        return s.stageName.trim().toLowerCase() === normalizedTargetName;
+      }
+      if (matchStageCode) {
+        return s.stageCode === matchStageCode;
+      }
+      return s.sequence === matchSequence;
+    });
+
+    const existingStage = stages[stageIndex] as
+      | Record<string, unknown>
+      | undefined;
+
+    if (stageIndex === -1 || !existingStage) {
+      return res.status(404).json({
+        success: false,
+        description: `Stage '${targetStageName ?? matchStageCode ?? `sequence ${matchSequence}`}' not found for postgresOwiId '${resolvedPostgresOwiId}'.`,
+      });
+    }
+
+    const setFields: Record<string, unknown> = {
+      updatedAt: new Date(),
+    };
+
+    if (
+      typeof stagePayload.newStageName === "string" &&
+      stagePayload.newStageName.trim()
+    ) {
+      setFields[`stages.${stageIndex}.stageName`] =
+        stagePayload.newStageName.trim();
+    } else if (
+      typeof stagePayload.stageName === "string" &&
+      stagePayload.stageName.trim()
+    ) {
+      setFields[`stages.${stageIndex}.stageName`] =
+        stagePayload.stageName.trim();
+    }
+
+    if (
+      typeof stagePayload.newStageCode === "string" &&
+      stagePayload.newStageCode.trim()
+    ) {
+      setFields[`stages.${stageIndex}.stageCode`] =
+        stagePayload.newStageCode.trim();
+    } else if (
+      typeof stagePayload.stageCode === "string" &&
+      stagePayload.stageCode.trim()
+    ) {
+      setFields[`stages.${stageIndex}.stageCode`] =
+        stagePayload.stageCode.trim();
+    }
+
+    if (
+      typeof stagePayload.sequence === "number" &&
+      Number.isFinite(stagePayload.sequence)
+    ) {
+      setFields[`stages.${stageIndex}.sequence`] = stagePayload.sequence;
+    }
+
+    if (
+      typeof stagePayload.executionMode === "string" &&
+      VALID_EXECUTION_MODES.includes(
+        stagePayload.executionMode as StageExecutionMode
+      )
+    ) {
+      setFields[`stages.${stageIndex}.executionMode`] =
+        stagePayload.executionMode;
+    }
+
+    if (stagePayload.processorId !== undefined) {
+      setFields[`stages.${stageIndex}.processorId`] =
+        typeof stagePayload.processorId === "string"
+          ? stagePayload.processorId.trim() || null
+          : null;
+    }
+
+    const hasDetailsUpdate = isPlainObject(stagePayload.details);
+    const hasQaUpdate = isPlainObject(stagePayload.qa);
+
+    if (hasDetailsUpdate) {
+      setFields[`stages.${stageIndex}.details`] = stagePayload.details;
+    }
+
+    if (hasQaUpdate) {
+      setFields[`stages.${stageIndex}.qa`] = stagePayload.qa;
+    }
+
+    if (
+      typeof stagePayload.status === "string" &&
+      STAGE_STATUS_VALUES.includes(stagePayload.status as StageStatus)
+    ) {
+      setFields[`stages.${stageIndex}.status`] = stagePayload.status;
+    } else if (hasDetailsUpdate || hasQaUpdate) {
+      setFields[`stages.${stageIndex}.status`] = "Unchecked";
+    }
+
+    await collection.updateOne({ _id: doc._id }, { $set: setFields });
+
+    const updatedDoc = await collection.findOne({ _id: doc._id });
+    const updatedStage = Array.isArray(updatedDoc?.stages)
+      ? updatedDoc.stages[stageIndex]
+      : undefined;
+
+    const stageLabel =
+      typeof updatedStage?.stageName === "string"
+        ? updatedStage.stageName
+        : String(
+            existingStage.stageName ?? targetStageName ?? "UNKNOWN_STAGE"
+          );
+
+    await logStageAudit(
+      req,
+      "UPDATE" as AuditActionType,
+      `Updated stage '${stageLabel}' for postgresOwiId ${resolvedPostgresOwiId} (mongoId=${String(doc._id)})`
     );
 
     return res.status(200).json({
       success: true,
-      data: {
-        postgresOwiId: owiRecord.id,
-        icnNo: owiRecord.icnNo,
-        skuId: owiRecord.skuId,
-        version: owiRecord.version,
-        status: owiRecord.status,
-        mongoPayloadId: owiRecord.mongoPayloadId,
-        stages: sortedStages,
-      },
+      description: `Stage '${stageLabel}' updated.`,
+      postgresOwiId: resolvedPostgresOwiId,
+      mongoRecordId: String(doc._id),
+      stage: updatedStage,
     });
   } catch (error: any) {
-    console.error("Error fetching stages by OWI ID:", error);
+    console.error("Update Stage Error:", error);
     return res.status(500).json({
       success: false,
-      message: error.message || "Failed to fetch OWI stages.",
+      description: error?.message || "Failed to update stage.",
+    });
+  }
+};
+
+// 4. DELETE STAGE
+export const deleteStage = async (req: Request, res: Response) => {
+  try {
+    const source = {
+      ...(isPlainObject(req.params) ? req.params : {}),
+      ...(isPlainObject(req.query) ? req.query : {}),
+      ...(isPlainObject(req.body) ? req.body : {}),
+    };
+
+    const rawPostgresOwiId = source.postgresOwiId;
+    const rawIcnNo = source.icnNo ?? source.incNo;
+
+    let resolvedPostgresOwiId =
+      typeof rawPostgresOwiId === "string" && rawPostgresOwiId.trim()
+        ? rawPostgresOwiId.trim()
+        : undefined;
+
+    const icnNo =
+      typeof rawIcnNo === "string" && rawIcnNo.trim()
+        ? rawIcnNo.trim()
+        : undefined;
+
+    if (!resolvedPostgresOwiId) {
+      if (!icnNo) {
+        return res.status(400).json({
+          success: false,
+          description:
+            "Invalid payload: provide 'postgresOwiId' or 'icnNo' to identify the OWI record.",
+        });
+      }
+
+      const owiRecord = await prisma.orderWorkingInstruction.findFirst({
+        where: { icnNo },
+        orderBy: [{ isActive: "desc" }, { version: "desc" }, { createdAt: "desc" }],
+        select: { id: true, icnNo: true, version: true },
+      });
+
+      if (!owiRecord) {
+        return res.status(404).json({
+          success: false,
+          description: `No OrderWorkingInstruction found in PostgreSQL for icnNo '${icnNo}'.`,
+        });
+      }
+
+      resolvedPostgresOwiId = owiRecord.id;
+    }
+
+    const stageCode =
+      typeof source.stageCode === "string" && source.stageCode.trim()
+        ? source.stageCode.trim()
+        : undefined;
+
+    const stageName =
+      typeof source.stageName === "string" && source.stageName.trim()
+        ? source.stageName.trim()
+        : undefined;
+
+    const sequence =
+      typeof source.sequence === "number" && Number.isFinite(source.sequence)
+        ? source.sequence
+        : typeof source.sequence === "string" &&
+            source.sequence.trim() !== "" &&
+            Number.isFinite(Number(source.sequence))
+          ? Number(source.sequence)
+          : undefined;
+
+    if (!stageCode && !stageName && sequence === undefined) {
+      return res.status(400).json({
+        success: false,
+        description:
+          "Invalid payload: 'stageCode', 'stageName', or 'sequence' is required to delete a stage.",
+      });
+    }
+
+    const db = await getMongoDb();
+    const collection = db.collection("orderworkinginstructions");
+
+    const doc = await collection.findOne(
+      { postgresOwiId: resolvedPostgresOwiId },
+      { sort: { isActive: -1, version: -1, createdAt: -1 } }
+    );
+
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        description: `MongoDB record with postgresOwiId '${resolvedPostgresOwiId}' not found in orderworkinginstructions.`,
+      });
+    }
+
+    const stages = Array.isArray(doc.stages) ? doc.stages : [];
+    const normalizedStageName = stageName?.toLowerCase();
+
+    const targetStage = stages.find((s: Record<string, unknown>) => {
+      if (stageCode) return s.stageCode === stageCode;
+      if (normalizedStageName && typeof s.stageName === "string") {
+        return s.stageName.trim().toLowerCase() === normalizedStageName;
+      }
+      return s.sequence === sequence;
+    }) as Record<string, unknown> | undefined;
+
+    if (!targetStage) {
+      return res.status(404).json({
+        success: false,
+        description: `Stage '${stageCode ?? stageName ?? `sequence ${sequence}`}' not found for postgresOwiId '${resolvedPostgresOwiId}'.`,
+      });
+    }
+
+    const pullFilter =
+      typeof targetStage.stageCode === "string" && targetStage.stageCode.trim()
+        ? { stageCode: targetStage.stageCode }
+        : typeof targetStage.stageName === "string" && targetStage.stageName.trim()
+          ? { stageName: targetStage.stageName }
+          : { sequence: targetStage.sequence };
+
+    await collection.updateOne(
+      { _id: doc._id },
+      {
+        $pull: { stages: pullFilter } as any,
+        $set: { updatedAt: new Date() },
+      }
+    );
+
+    const stageLabel =
+      typeof targetStage.stageCode === "string"
+        ? targetStage.stageCode
+        : typeof targetStage.stageName === "string"
+          ? targetStage.stageName
+          : stageCode ?? stageName ?? `sequence ${sequence}`;
+
+    await logStageAudit(
+      req,
+      "DELETE" as AuditActionType,
+      `Deleted stage ${stageLabel} for postgresOwiId ${resolvedPostgresOwiId} (mongoId=${String(doc._id)})`
+    );
+
+    return res.status(200).json({
+      success: true,
+      description: `Stage '${stageLabel}' deleted.`,
+      postgresOwiId: resolvedPostgresOwiId,
+      mongoRecordId: String(doc._id),
+      deletedStage: targetStage,
+    });
+  } catch (error: any) {
+    console.error("Delete Stage Error:", error);
+    return res.status(500).json({
+      success: false,
+      description: error?.message || "Failed to delete stage.",
     });
   }
 };

@@ -2,12 +2,24 @@ import mongoose, { Schema, Document, Model } from "mongoose";
 
 export type StageExecutionMode = "IN_HOUSE" | "OUTSOURCED";
 
+export type StageStatus =
+  | "Checked/Approved"
+  | "Checked/Rejected"
+  | "Unchecked";
+
+export const STAGE_STATUS_VALUES: readonly StageStatus[] = [
+  "Checked/Approved",
+  "Checked/Rejected",
+  "Unchecked",
+] as const;
+
 export interface IStageEntry {
   stageCode: string;
   stageName: string;
   sequence: number;
   executionMode: StageExecutionMode;
   processorId: string | null;
+  status: StageStatus;
   details: Record<string, unknown>;
   qa: Record<string, unknown>;
 }
@@ -48,6 +60,12 @@ const StageEntrySchema = new Schema<IStageEntry>(
     processorId: {
       type: String,
       default: null,
+    },
+    status: {
+      type: String,
+      enum: STAGE_STATUS_VALUES,
+      default: "Unchecked",
+      required: true,
     },
     details: {
       type: Schema.Types.Mixed,
@@ -97,7 +115,7 @@ const OwiStageSpecSchema = new Schema<IOwiStageSpec>(
   },
   {
     timestamps: true,
-    collection: "owi_stage_specs",
+    collection: "orderworkinginstructions",
   }
 );
 
