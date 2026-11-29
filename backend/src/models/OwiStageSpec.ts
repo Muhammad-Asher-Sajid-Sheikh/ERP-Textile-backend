@@ -1,6 +1,30 @@
-import mongoose from 'mongoose';
+import mongoose, { Schema, Document, Model } from "mongoose";
 
-const StageEntrySchema = new mongoose.Schema(
+export type StageExecutionMode = "IN_HOUSE" | "OUTSOURCED";
+
+export interface IStageEntry {
+  stageCode: string;
+  stageName: string;
+  sequence: number;
+  executionMode: StageExecutionMode;
+  processorId: string | null;
+  details: Record<string, unknown>;
+  qa: Record<string, unknown>;
+}
+
+export interface IOwiStageSpec extends Document {
+  postgresOwiId: string;
+  icnNo: string;
+  atxScIon: string | null;
+  skuId: string;
+  version: number;
+  isActive: boolean;
+  stages: IStageEntry[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const StageEntrySchema = new Schema<IStageEntry>(
   {
     stageCode: {
       type: String,
@@ -18,26 +42,26 @@ const StageEntrySchema = new mongoose.Schema(
     },
     executionMode: {
       type: String,
-      enum: ['IN_HOUSE', 'OUTSOURCED'],
-      default: 'IN_HOUSE',
+      enum: ["IN_HOUSE", "OUTSOURCED"],
+      default: "IN_HOUSE",
     },
     processorId: {
       type: String,
       default: null,
     },
     details: {
-      type: mongoose.Schema.Types.Mixed,
+      type: Schema.Types.Mixed,
       default: {},
     },
     qa: {
-      type: mongoose.Schema.Types.Mixed,
+      type: Schema.Types.Mixed,
       default: {},
     },
   },
   { _id: false }
 );
 
-const OwiStageSpecSchema = new mongoose.Schema(
+const OwiStageSpecSchema = new Schema<IOwiStageSpec>(
   {
     postgresOwiId: {
       type: String,
@@ -73,10 +97,14 @@ const OwiStageSpecSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-    collection: 'owi_stage_specs',
+    collection: "owi_stage_specs",
   }
 );
 
 OwiStageSpecSchema.index({ postgresOwiId: 1, version: 1 }, { unique: true });
 
-export default mongoose.model('OwiStageSpec', OwiStageSpecSchema);
+const OwiStageSpec: Model<IOwiStageSpec> =
+  mongoose.models.OwiStageSpec ||
+  mongoose.model<IOwiStageSpec>("OwiStageSpec", OwiStageSpecSchema);
+
+export default OwiStageSpec;

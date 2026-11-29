@@ -475,20 +475,37 @@ enum StoreInventoryStatus {
   CONSUMED
 }
 
-model Store {
-  id           String               @id @default(uuid())
-  icnNo        String?
-  materialType String
-  quantity     Float
-  status       StoreInventoryStatus @default(RECEIVED)
+enum StoreCustodianType {
+  INTERNAL_WAREHOUSE
+  EXTERNAL_PROCESSOR
+  VENDOR
+  TRANSIT
+}
 
-  createdBy    String?
-  updatedBy    String?
-  createdAt    DateTime             @default(now())
-  updatedAt    DateTime             @updatedAt
+model Store {
+  id            String               @id @default(uuid())
+  icnNo         String?
+  materialType  String               // e.g., YARN, GREIGE_FABRIC, DYED_FABRIC, TRIMS, PACKING
+  itemName      String?
+  specification String?              // e.g., yarn count, ply, composition, GSM/width
+  uom           String               @default("KG")
+  quantity      Float
+  status        StoreInventoryStatus @default(RECEIVED)
+
+  location      String?              // Warehouse/bin/rack location
+  custodianType StoreCustodianType   @default(INTERNAL_WAREHOUSE)
+  custodianId   String?              // Vendor/processor/broker ID when outside warehouse
+  challanRefId  String?              // Reference ID to challan document in MongoDB
+  remarks       String?              @db.Text
+
+  createdBy     String?
+  updatedBy     String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
 
   @@index([icnNo])
   @@index([status])
+  @@index([custodianType])
   @@map("store_inventory")
 }
 
