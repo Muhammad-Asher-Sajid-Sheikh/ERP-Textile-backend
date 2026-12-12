@@ -20,6 +20,11 @@ export interface IStageEntry {
   executionMode: StageExecutionMode;
   processorId: string | null;
   status: StageStatus;
+  allocatedQty: number;
+  completedQty?: number | null;
+  rejectedQty?: number | null;
+  scheduledStartAt?: Date | string | null;
+  scheduledEndAt?: Date | string | null;
   details: Record<string, unknown>;
   qa: Record<string, unknown>;
 }
@@ -67,6 +72,26 @@ const StageEntrySchema = new Schema<IStageEntry>(
       default: "Unchecked",
       required: true,
     },
+    allocatedQty: {
+      type: Number,
+      required: true,
+    },
+    completedQty: {
+      type: Number,
+      default: 0,
+    },
+    rejectedQty: {
+      type: Number,
+      default: 0,
+    },
+    scheduledStartAt: {
+      type: Date,
+      default: null,
+    },
+    scheduledEndAt: {
+      type: Date,
+      default: null,
+    },
     details: {
       type: Schema.Types.Mixed,
       default: {},
@@ -76,7 +101,7 @@ const StageEntrySchema = new Schema<IStageEntry>(
       default: {},
     },
   },
-  { _id: false }
+  { _id: false, minimize: false }
 );
 
 const OwiStageSpecSchema = new Schema<IOwiStageSpec>(
@@ -116,6 +141,7 @@ const OwiStageSpecSchema = new Schema<IOwiStageSpec>(
   {
     timestamps: true,
     collection: "orderworkinginstructions",
+    minimize: false,
   }
 );
 
