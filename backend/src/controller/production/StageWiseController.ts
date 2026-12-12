@@ -1,10 +1,9 @@
-import { ObjectId } from "mongodb";
 import { AuditActionType, PrismaClient } from "../../generated/client.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { type Request, type Response } from "express";
 import jwt from "jsonwebtoken";
 import { createAuditLog } from "../../utils/Audit.js";
-import { getMongoDb } from "../../lib/mongo.js"; // adjust path to your getMongoDb helper
+import { getMongoDb } from "../../lib/mongo.js";
 import {
   STAGE_STATUS_VALUES,
   type StageExecutionMode,
@@ -16,11 +15,6 @@ const prisma = new PrismaClient({
     connectionString: process.env.DATABASE_URL,
   }),
 });
-
-interface AccessTokenPayload extends jwt.JwtPayload {
-  id?: string;
-  userId?: string;
-}
 
 interface AccessTokenPayload extends jwt.JwtPayload {
   id?: string;
@@ -51,14 +45,28 @@ const getUserId = (req: Request): string | undefined => {
   }
 };
 
-const extractRecordId = (body: Record<string, unknown>): string | undefined => {
-  const raw =
-    body.owiStageSpecId ?? body.mongoId ?? body._id ?? body.recordId;
-  return typeof raw === "string" && raw.trim() ? raw.trim() : undefined;
-};
-
 const isPlainObject = (val: unknown): val is Record<string, unknown> =>
   typeof val === "object" && val !== null && !Array.isArray(val);
+
+const toOptionalNonNegativeNumber = (
+  val: unknown,
+  fallback?: number | null
+): number | null | undefined => {
+  if (val === undefined) return fallback;
+  if (val === null || val === "") return null;
+  const num = Number(val);
+  return Number.isFinite(num) && num >= 0 ? num : NaN;
+};
+
+const toOptionalDate = (
+  val: unknown,
+  fallback?: Date | string | null
+): Date | null | undefined => {
+  if (val === undefined) return fallback === undefined ? undefined : fallback ? new Date(fallback) : null;
+  if (val === null || val === "") return null;
+  const parsed = val instanceof Date ? val : new Date(String(val));
+  return Number.isNaN(parsed.getTime()) ? ("INVALID_DATE" as unknown as Date) : parsed;
+};
 
 const logStageAudit = async (
   req: Request,
@@ -77,26 +85,73 @@ const logStageAudit = async (
   }
 };
 
-// 1. GET ALL STAGES
+async function resolvePostgresOwiId(source: Record<string, unknown>): Promise<{
+  postgresOwiId?: string;
+  error?: { status: number; description: string };
+}> {
+  const rawPostgresOwiId = source.postgresOwiId;
+  const rawIcnNo = source.icnNo ?? source.incNo;
+
+  const directId =
+    typeof rawPostgresOwiId === "string" && rawPostgresOwiId.trim()
+      ? rawPostgresOwiId.trim()
+      : undefined;
+
+  if (directId) {
+    return { postgresOwiId: directId };
+  }
+
+  const icnNo =
+    typeof rawIcnNo === "string" && rawIcnNo.trim()
+      ? rawIcnNo.trim()
+      : undefined;
+
+  if (!icnNo) {
+    return {
+      error: {
+        status: 400,
+        description:
+          "Invalid payload: provide 'postgresOwiId' or 'icnNo' to identify the OWI record.",
+      },
+    };
+  }
+
+  const owiRecord = await prisma.orderWorkingInstruction.findFirst({
+    where: { icnNo },
+    orderBy: [{ isActive: "desc" }, { version: "desc" }, { createdAt: "desc" }],
+    select: { id: true, mongoPayloadId: true, icnNo: true, version: true },
+  });
+
+  if (!owiRecord) {
+    return {
+      error: {
+        status: 404,
+        description: `No OrderWorkingInstruction found in PostgreSQL for icnNo '${icnNo}'.`,
+      },
+    };
+  }
+
+  return { postgresOwiId: owiRecord.id };
+}
+
+// 1. GET ALL STAGES (READ)
 export const getAllStages = async (req: Request, res: Response) => {
   try {
     const source = {
-      ...(req.params as Record<string, unknown>),
-      ...(req.query as Record<string, unknown>),
+      ...(isPlainObject(req.params) ? req.params : {}),
+      ...(isPlainObject(req.query) ? req.query : {}),
       ...(isPlainObject(req.body) ? req.body : {}),
     };
 
-    const rawPostgresOwiId = source.postgresOwiId;
-    const postgresOwiId =
-      typeof rawPostgresOwiId === "string" ? rawPostgresOwiId.trim() : "";
-
-    if (!postgresOwiId) {
-      return res.status(400).json({
+    const resolved = await resolvePostgresOwiId(source);
+    if (!resolved.postgresOwiId) {
+      return res.status(resolved.error!.status).json({
         success: false,
-        description: "Invalid payload: 'postgresOwiId' is required.",
+        description: resolved.error!.description,
       });
     }
 
+    const postgresOwiId = resolved.postgresOwiId;
     const db = await getMongoDb();
     const collection = db.collection("orderworkinginstructions");
 
@@ -122,6 +177,9 @@ export const getAllStages = async (req: Request, res: Response) => {
       return {
         recordId: String(doc._id),
         postgresOwiId: doc.postgresOwiId,
+        icnNo: doc.icnNo ?? null,
+        atxScIon: doc.atxScIon ?? null,
+        skuId: doc.skuId ?? null,
         version: doc.version ?? null,
         isActive: doc.isActive ?? null,
         count: sortedStages.length,
@@ -160,61 +218,30 @@ export const getAllStages = async (req: Request, res: Response) => {
   }
 };
 
-// 2. CREATE STAGE
+// 2. CREATE STAGE (ADD)
 export const createStage = async (req: Request, res: Response) => {
   try {
     const body = isPlainObject(req.body) ? req.body : {};
     const stagePayload = isPlainObject(body.stage) ? body.stage : body;
-
     const paramsObj = isPlainObject(req.params) ? req.params : {};
     const queryObj = isPlainObject(req.query) ? req.query : {};
 
-    const rawPostgresOwiId =
-      body.postgresOwiId ??
-      stagePayload.postgresOwiId ??
-      queryObj.postgresOwiId ??
-      paramsObj.postgresOwiId;
+    const resolved = await resolvePostgresOwiId({
+      ...paramsObj,
+      ...queryObj,
+      ...body,
+      postgresOwiId: body.postgresOwiId ?? stagePayload.postgresOwiId,
+      icnNo: paramsObj.icnNo ?? queryObj.icnNo ?? body.icnNo ?? stagePayload.icnNo,
+    });
 
-    const rawIcnNo =
-      paramsObj.icnNo ??
-      queryObj.icnNo ??
-      body.icnNo ??
-      stagePayload.icnNo;
-
-    let resolvedPostgresOwiId =
-      typeof rawPostgresOwiId === "string" && rawPostgresOwiId.trim()
-        ? rawPostgresOwiId.trim()
-        : undefined;
-
-    const icnNo =
-      typeof rawIcnNo === "string" && rawIcnNo.trim()
-        ? rawIcnNo.trim()
-        : undefined;
-
-    if (!resolvedPostgresOwiId) {
-      if (!icnNo) {
-        return res.status(400).json({
-          success: false,
-          description:
-            "Invalid payload: provide 'postgresOwiId' in the body or 'icnNo' in the request parameters.",
-        });
-      }
-
-      const owiRecord = await prisma.orderWorkingInstruction.findFirst({
-        where: { icnNo },
-        orderBy: [{ isActive: "desc" }, { version: "desc" }, { createdAt: "desc" }],
-        select: { id: true, mongoPayloadId: true, icnNo: true, version: true },
+    if (!resolved.postgresOwiId) {
+      return res.status(resolved.error!.status).json({
+        success: false,
+        description: resolved.error!.description,
       });
-
-      if (!owiRecord) {
-        return res.status(404).json({
-          success: false,
-          description: `No OrderWorkingInstruction found in PostgreSQL for icnNo '${icnNo}'.`,
-        });
-      }
-
-      resolvedPostgresOwiId = owiRecord.id;
     }
+
+    const resolvedPostgresOwiId = resolved.postgresOwiId;
 
     const stageCode =
       typeof stagePayload.stageCode === "string"
@@ -235,6 +262,58 @@ export const createStage = async (req: Request, res: Response) => {
         success: false,
         description:
           "Invalid payload: 'stageCode', 'stageName', and numeric 'sequence' are required.",
+      });
+    }
+
+    const allocatedQtyRaw = Number(stagePayload.allocatedQty);
+    if (
+      stagePayload.allocatedQty === undefined ||
+      stagePayload.allocatedQty === null ||
+      !Number.isFinite(allocatedQtyRaw) ||
+      allocatedQtyRaw < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        description:
+          "Invalid payload: non-negative numeric 'allocatedQty' is required.",
+      });
+    }
+
+    const completedQty = toOptionalNonNegativeNumber(
+      stagePayload.completedQty,
+      0
+    );
+    const rejectedQty = toOptionalNonNegativeNumber(
+      stagePayload.rejectedQty,
+      0
+    );
+
+    if (
+      (completedQty !== null &&
+        completedQty !== undefined &&
+        Number.isNaN(completedQty)) ||
+      (rejectedQty !== null &&
+        rejectedQty !== undefined &&
+        Number.isNaN(rejectedQty))
+    ) {
+      return res.status(400).json({
+        success: false,
+        description:
+          "Invalid payload: 'completedQty' and 'rejectedQty' must be non-negative numbers if provided.",
+      });
+    }
+
+    const scheduledStartAt = toOptionalDate(stagePayload.scheduledStartAt, null);
+    const scheduledEndAt = toOptionalDate(stagePayload.scheduledEndAt, null);
+
+    if (
+      (scheduledStartAt as unknown) === "INVALID_DATE" ||
+      (scheduledEndAt as unknown) === "INVALID_DATE"
+    ) {
+      return res.status(400).json({
+        success: false,
+        description:
+          "Invalid payload: 'scheduledStartAt' and 'scheduledEndAt' must be valid dates if provided.",
       });
     }
 
@@ -297,6 +376,11 @@ export const createStage = async (req: Request, res: Response) => {
       executionMode,
       processorId,
       status,
+      allocatedQty: allocatedQtyRaw,
+      completedQty: completedQty ?? 0,
+      rejectedQty: rejectedQty ?? 0,
+      scheduledStartAt: scheduledStartAt ?? null,
+      scheduledEndAt: scheduledEndAt ?? null,
       details,
       qa,
     };
@@ -312,7 +396,7 @@ export const createStage = async (req: Request, res: Response) => {
     await logStageAudit(
       req,
       "CREATE" as AuditActionType,
-      `Created stage ${stageCode} (seq ${sequence}) for postgresOwiId ${resolvedPostgresOwiId} (mongoId=${String(doc._id)}) with status=${status}`
+      `Created stage ${stageCode} (seq ${sequence}, allocatedQty=${allocatedQtyRaw}) for postgresOwiId ${resolvedPostgresOwiId} (mongoId=${String(doc._id)}) with status=${status}`
     );
 
     return res.status(201).json({
@@ -331,60 +415,30 @@ export const createStage = async (req: Request, res: Response) => {
   }
 };
 
+// 3. UPDATE STAGE
 export const updateStage = async (req: Request, res: Response) => {
   try {
     const body = isPlainObject(req.body) ? req.body : {};
     const stagePayload = isPlainObject(body.stage) ? body.stage : body;
-
     const paramsObj = isPlainObject(req.params) ? req.params : {};
     const queryObj = isPlainObject(req.query) ? req.query : {};
 
-    const rawPostgresOwiId =
-      body.postgresOwiId ??
-      stagePayload.postgresOwiId ??
-      queryObj.postgresOwiId ??
-      paramsObj.postgresOwiId;
+    const resolved = await resolvePostgresOwiId({
+      ...paramsObj,
+      ...queryObj,
+      ...body,
+      postgresOwiId: body.postgresOwiId ?? stagePayload.postgresOwiId,
+      icnNo: paramsObj.icnNo ?? queryObj.icnNo ?? body.icnNo ?? stagePayload.icnNo,
+    });
 
-    const rawIcnNo =
-      paramsObj.icnNo ??
-      queryObj.icnNo ??
-      body.icnNo ??
-      stagePayload.icnNo;
-
-    let resolvedPostgresOwiId =
-      typeof rawPostgresOwiId === "string" && rawPostgresOwiId.trim()
-        ? rawPostgresOwiId.trim()
-        : undefined;
-
-    const icnNo =
-      typeof rawIcnNo === "string" && rawIcnNo.trim()
-        ? rawIcnNo.trim()
-        : undefined;
-
-    if (!resolvedPostgresOwiId) {
-      if (!icnNo) {
-        return res.status(400).json({
-          success: false,
-          description:
-            "Invalid payload: provide 'postgresOwiId' in the body or 'icnNo' in the request parameters.",
-        });
-      }
-
-      const owiRecord = await prisma.orderWorkingInstruction.findFirst({
-        where: { icnNo },
-        orderBy: [{ isActive: "desc" }, { version: "desc" }, { createdAt: "desc" }],
-        select: { id: true, icnNo: true, version: true },
+    if (!resolved.postgresOwiId) {
+      return res.status(resolved.error!.status).json({
+        success: false,
+        description: resolved.error!.description,
       });
-
-      if (!owiRecord) {
-        return res.status(404).json({
-          success: false,
-          description: `No OrderWorkingInstruction found in PostgreSQL for icnNo '${icnNo}'.`,
-        });
-      }
-
-      resolvedPostgresOwiId = owiRecord.id;
     }
+
+    const resolvedPostgresOwiId = resolved.postgresOwiId;
 
     const targetStageName =
       typeof body.targetStageName === "string" && body.targetStageName.trim()
@@ -515,6 +569,66 @@ export const updateStage = async (req: Request, res: Response) => {
           : null;
     }
 
+    if (stagePayload.allocatedQty !== undefined) {
+      const allocNum = Number(stagePayload.allocatedQty);
+      if (!Number.isFinite(allocNum) || allocNum < 0) {
+        return res.status(400).json({
+          success: false,
+          description:
+            "Invalid payload: 'allocatedQty' must be a non-negative number.",
+        });
+      }
+      setFields[`stages.${stageIndex}.allocatedQty`] = allocNum;
+    }
+
+    if (stagePayload.completedQty !== undefined) {
+      const compVal = toOptionalNonNegativeNumber(stagePayload.completedQty);
+      if (compVal !== null && Number.isNaN(compVal)) {
+        return res.status(400).json({
+          success: false,
+          description:
+            "Invalid payload: 'completedQty' must be a non-negative number or null.",
+        });
+      }
+      setFields[`stages.${stageIndex}.completedQty`] = compVal;
+    }
+
+    if (stagePayload.rejectedQty !== undefined) {
+      const rejVal = toOptionalNonNegativeNumber(stagePayload.rejectedQty);
+      if (rejVal !== null && Number.isNaN(rejVal)) {
+        return res.status(400).json({
+          success: false,
+          description:
+            "Invalid payload: 'rejectedQty' must be a non-negative number or null.",
+        });
+      }
+      setFields[`stages.${stageIndex}.rejectedQty`] = rejVal;
+    }
+
+    if (stagePayload.scheduledStartAt !== undefined) {
+      const startVal = toOptionalDate(stagePayload.scheduledStartAt);
+      if ((startVal as unknown) === "INVALID_DATE") {
+        return res.status(400).json({
+          success: false,
+          description:
+            "Invalid payload: 'scheduledStartAt' must be a valid date or null.",
+        });
+      }
+      setFields[`stages.${stageIndex}.scheduledStartAt`] = startVal;
+    }
+
+    if (stagePayload.scheduledEndAt !== undefined) {
+      const endVal = toOptionalDate(stagePayload.scheduledEndAt);
+      if ((endVal as unknown) === "INVALID_DATE") {
+        return res.status(400).json({
+          success: false,
+          description:
+            "Invalid payload: 'scheduledEndAt' must be a valid date or null.",
+        });
+      }
+      setFields[`stages.${stageIndex}.scheduledEndAt`] = endVal;
+    }
+
     const hasDetailsUpdate = isPlainObject(stagePayload.details);
     const hasQaUpdate = isPlainObject(stagePayload.qa);
 
@@ -580,43 +694,15 @@ export const deleteStage = async (req: Request, res: Response) => {
       ...(isPlainObject(req.body) ? req.body : {}),
     };
 
-    const rawPostgresOwiId = source.postgresOwiId;
-    const rawIcnNo = source.icnNo ?? source.incNo;
-
-    let resolvedPostgresOwiId =
-      typeof rawPostgresOwiId === "string" && rawPostgresOwiId.trim()
-        ? rawPostgresOwiId.trim()
-        : undefined;
-
-    const icnNo =
-      typeof rawIcnNo === "string" && rawIcnNo.trim()
-        ? rawIcnNo.trim()
-        : undefined;
-
-    if (!resolvedPostgresOwiId) {
-      if (!icnNo) {
-        return res.status(400).json({
-          success: false,
-          description:
-            "Invalid payload: provide 'postgresOwiId' or 'icnNo' to identify the OWI record.",
-        });
-      }
-
-      const owiRecord = await prisma.orderWorkingInstruction.findFirst({
-        where: { icnNo },
-        orderBy: [{ isActive: "desc" }, { version: "desc" }, { createdAt: "desc" }],
-        select: { id: true, icnNo: true, version: true },
+    const resolved = await resolvePostgresOwiId(source);
+    if (!resolved.postgresOwiId) {
+      return res.status(resolved.error!.status).json({
+        success: false,
+        description: resolved.error!.description,
       });
-
-      if (!owiRecord) {
-        return res.status(404).json({
-          success: false,
-          description: `No OrderWorkingInstruction found in PostgreSQL for icnNo '${icnNo}'.`,
-        });
-      }
-
-      resolvedPostgresOwiId = owiRecord.id;
     }
+
+    const resolvedPostgresOwiId = resolved.postgresOwiId;
 
     const stageCode =
       typeof source.stageCode === "string" && source.stageCode.trim()
