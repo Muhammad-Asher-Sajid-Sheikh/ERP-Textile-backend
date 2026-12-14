@@ -142,7 +142,7 @@ function copiedArticles(source: EcsRecord): Prisma.EcsArticleUncheckedCreateWith
   return articles;
 }
 
-async function versionResponse(tx: Prisma.TransactionClient, inquiry: Inquiry, version: EcsRecord) {
+export async function versionResponse(tx: Prisma.TransactionClient, inquiry: Inquiry, version: EcsRecord) {
   const basis = await engineeringBasis(tx, inquiry, version.feasibilityId, false);
   const calculation = calculateVersion(version);
   const missingInputs = [...calculation.calculationBlockers, ...calculation.rateBlockers];
