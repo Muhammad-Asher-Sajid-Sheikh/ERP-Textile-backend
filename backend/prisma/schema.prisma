@@ -51,6 +51,11 @@ model User {
   ecsVersionsCreated EcsVersion[] @relation("EcsCreator")
   ecsVersionsPrepared EcsVersion[] @relation("EcsPreparer")
   ecsRatesReviewed EcsCostItem[] @relation("EcsRateReviewer")
+  ecsApprovalsSubmitted EcsCommercialApproval[] @relation("EcsApprovalSubmitter")
+  ecsApprovalsReviewed EcsCommercialApproval[] @relation("EcsApprovalReviewer")
+  quotationsCreated Quotation[] @relation("QuotationCreator")
+  quotationVersionsCreated QuotationVersion[] @relation("QuotationVersionCreator")
+  negotiationEntriesCreated QuotationNegotiationEntry[] @relation("QuotationNegotiationActor")
   feasibilitiesCreated FeasibilityAssessment[] @relation("FeasibilityCreator")
   feasibilitiesAssigned FeasibilityAssessment[] @relation("FeasibilityReviewer")
   feasibilitiesSubmitted FeasibilityAssessment[] @relation("FeasibilitySubmitter")
@@ -579,6 +584,7 @@ model IrnSequence {
 
 model Inquiry {
   estimatedCostSheet EstimatedCostSheet?
+  quotations Quotation[]
   feasibilities FeasibilityAssessment[]
   id                   String                       @id @default(uuid())
   irn                  String                       @unique
@@ -1182,6 +1188,36 @@ enum EcsRateClassification {
   REVALIDATION_REQUIRED
 }
 
+enum EcsCommercialApprovalStatus {
+  PENDING
+  APPROVED
+  APPROVED_WITH_CONDITIONS
+  REVISION_REQUIRED
+  REJECTED
+  MANAGEMENT_EXCEPTION
+}
+
+enum QuotationStatus {
+  DRAFT
+  APPROVED_FOR_ISSUE
+  ISSUED
+  NEGOTIATION
+  REVISED
+  COMMERCIALLY_ACCEPTED_IN_PRINCIPLE
+  DECLINED
+  EXPIRED
+  ON_HOLD
+}
+
+enum QuotationNegotiationOutcome {
+  OPEN
+  PRICE_DISCUSSION
+  TERMS_DISCUSSION
+  ACCEPTED_IN_PRINCIPLE
+  DECLINED
+  DEFERRED
+}
+
 model EstimatedCostSheet {
   id          String       @id @default(uuid())
   inquiryId   String       @unique
@@ -1234,6 +1270,8 @@ model EcsVersion {
   createdAt              DateTime                   @default(now())
   updatedAt              DateTime                   @updatedAt
   articles               EcsArticle[]
+  commercialApprovals    EcsCommercialApproval[]
+  quotationVersions     QuotationVersion[]
 
   @@unique([ecsId, version])
   @@index([ecsId, alternativeKey, version])
@@ -1242,6 +1280,180 @@ model EcsVersion {
   @@index([previousVersionId])
   @@index([createdById])
   @@index([preparedById])
+}
+
+model EcsCommercialApproval {
+  id                        String                      @id @default(uuid())
+  ecsVersionId              String
+  ecsVersion                EcsVersion                  @relation(fields: [ecsVersionId], references: [id], onDelete: Restrict)
+  ecsRevision               Int
+  quotationVersionId        String?                     @unique
+  quotationVersion          QuotationVersion?           @relation(fields: [quotationVersionId], references: [id], onDelete: Restrict)
+  quotationRevision         Int?
+  status                    EcsCommercialApprovalStatus @default(PENDING)
+  submittedById             String
+  submittedBy               User                        @relation("EcsApprovalSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  submittedAt               DateTime                    @default(now())
+  reviewedById              String?
+  reviewedBy                User?                       @relation("EcsApprovalReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt                DateTime?
+  decisionReason            String?
+  managementNotes           String?
+  submissionReason          String
+  submissionSnapshot        Json
+  incoterm                  String
+  paymentMethod             String
+  priceValidity             DateTime
+  deliveryBasis             String
+  samplingRiskDetails       Json
+  sampleInvestment         Decimal                     @db.Decimal(38, 12)
+  sampleInvestmentCurrency String
+  workingCapitalExposure    Decimal?                    @db.Decimal(38, 12)
+  workingCapitalCurrency   String?
+  workingCapitalBasis      String
+  approvedCurrency          String?
+  approvedCommercialTerms   Json?
+  approvedConditions        String[]                    @default([])
+  exceptionScope            String?
+  exceptionJustification    String?
+  createdAt                 DateTime                    @default(now())
+  updatedAt                 DateTime                    @updatedAt
+  articlePrices             EcsCommercialApprovalArticle[]
+  negotiationLimits         EcsCommercialApprovalLimit[]
+
+  @@index([status, submittedAt])
+  @@index([submittedById, submittedAt])
+  @@index([reviewedById, reviewedAt])
+}
+
+model Quotation {
+  id            String             @id @default(uuid())
+  inquiryId     String
+  inquiry       Inquiry            @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  quotationNumber String           @unique
+  createdById   String
+  createdBy     User               @relation("QuotationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  versions      QuotationVersion[]
+
+  @@index([inquiryId, createdAt])
+}
+
+model QuotationVersion {
+  id                         String                       @id @default(uuid())
+  quotationId                String
+  quotation                  Quotation                    @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+  version                    Int
+  revision                   Int                          @default(1)
+  previousVersionId          String?
+  previousVersion            QuotationVersion?            @relation("QuotationRevision", fields: [previousVersionId], references: [id], onDelete: Restrict)
+  revisions                  QuotationVersion[]           @relation("QuotationRevision")
+  ecsVersionId               String
+  ecsVersion                 EcsVersion                   @relation(fields: [ecsVersionId], references: [id], onDelete: Restrict)
+  status                     QuotationStatus              @default(DRAFT)
+  quotationDate              DateTime                     @default(now())
+  quotationCurrency          String
+  incoterm                   String?
+  freightBasis               String?
+  priceValidity              DateTime?
+  paymentMethod              String?
+  deliveryBasis              String?
+  testingInspection          String?
+  exclusions                 String[]
+  commercialAssumptions      String[]
+  provisionalPrice           Boolean                      @default(false)
+  provisionalAssumptions     String[]
+  revalidationConditions     String[]
+  sampleReferenceBasis       String?
+  packingScope               String?
+  changeReason               String?
+  issueDate                  DateTime?
+  issueEvidence              String?
+  customerOutcomeAt          DateTime?
+  customerOutcomeNotes       String?
+  createdById                String
+  createdBy                  User                         @relation("QuotationVersionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime                     @updatedAt
+  articles                   QuotationArticle[]
+  negotiationEntries         QuotationNegotiationEntry[]
+  commercialApproval         EcsCommercialApproval?
+
+  @@unique([quotationId, version])
+  @@index([ecsVersionId])
+  @@index([status, priceValidity])
+}
+
+model QuotationArticle {
+  id                   String           @id @default(uuid())
+  quotationVersionId   String
+  quotationVersion     QuotationVersion @relation(fields: [quotationVersionId], references: [id], onDelete: Restrict)
+  ecsArticleId         String
+  ecsArticle           EcsArticle       @relation(fields: [ecsArticleId], references: [id], onDelete: Restrict)
+  articleCode          String
+  productName          String
+  quantity             Decimal?         @db.Decimal(38, 12)
+  quantityUnit         String?
+  minimumOrderQuantity Decimal?         @db.Decimal(38, 12)
+  unitPrice            Decimal?         @db.Decimal(38, 12)
+  currency             String
+  specificationBasis   Json
+  sampleReferenceBasis String?
+  packingScope         String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  @@unique([quotationVersionId, ecsArticleId])
+  @@index([ecsArticleId])
+}
+
+model QuotationNegotiationEntry {
+  id                 String                    @id @default(uuid())
+  quotationVersionId String
+  quotationVersion   QuotationVersion          @relation(fields: [quotationVersionId], references: [id], onDelete: Restrict)
+  targetPrice        Decimal?                  @db.Decimal(38, 12)
+  currency           String?
+  customerComments   String
+  concessionsRequested String[]
+  negotiatedAt       DateTime                  @default(now())
+  responsibleUserId  String
+  responsibleUser    User                      @relation("QuotationNegotiationActor", fields: [responsibleUserId], references: [id], onDelete: Restrict)
+  outcome            QuotationNegotiationOutcome @default(OPEN)
+  createdAt          DateTime                  @default(now())
+
+  @@index([quotationVersionId, negotiatedAt])
+}
+
+model EcsCommercialApprovalArticle {
+  id                       String                   @id @default(uuid())
+  approvalId               String
+  approval                 EcsCommercialApproval    @relation(fields: [approvalId], references: [id], onDelete: Restrict)
+  ecsArticleId             String
+  ecsArticle               EcsArticle               @relation(fields: [ecsArticleId], references: [id], onDelete: Restrict)
+  proposedSellingPrice     Decimal?                 @db.Decimal(38, 12)
+  approvedSellingPrice    Decimal                  @db.Decimal(38, 12)
+  minimumNegotiationPrice Decimal                  @db.Decimal(38, 12)
+  maximumNegotiationPrice Decimal                  @db.Decimal(38, 12)
+  currency                 String
+  createdAt                DateTime                 @default(now())
+
+  @@unique([approvalId, ecsArticleId])
+  @@index([ecsArticleId])
+}
+
+model EcsCommercialApprovalLimit {
+  id          String                @id @default(uuid())
+  approvalId  String
+  approval    EcsCommercialApproval @relation(fields: [approvalId], references: [id], onDelete: Restrict)
+  label       String
+  value       Decimal               @db.Decimal(38, 12)
+  unit        String
+  scope       String
+  condition   String
+  createdAt   DateTime              @default(now())
+
+  @@index([approvalId])
 }
 
 model EcsArticle {
@@ -1261,6 +1473,8 @@ model EcsArticle {
   pricingNotes         String?
   assumptions          String[]
   costItems            EcsCostItem[]
+  approvalPrices       EcsCommercialApprovalArticle[]
+  quotationArticles    QuotationArticle[]
 
   @@unique([ecsVersionId, feasibilityArticleId])
   @@unique([ecsVersionId, articleCode])
