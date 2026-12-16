@@ -4,7 +4,7 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import * as input from "../validators/order-bom.validator.js";
 import * as bom from "../services/order-bom.service.js";
-function context(req: Request) { const user = actor(req); return { actorId: user.id, role: user.role, requestId: req.correlationId }; }
+function context(req: Request) { const user = actor(req); return { actorId: user.id, role: user.role, department: user.department, requestId: req.correlationId }; }
 export const create = asyncHandler(async (req, res) => { const { lineId } = input.lineParams.parse(req.params); res.status(201).json(new ApiResponse(201, await bom.createVersion(lineId, input.createBomInput.parse(req.body), context(req)), "WF-13 BOM version created for review")); });
 export const list = asyncHandler(async (req, res) => { const { lineId } = input.lineParams.parse(req.params); res.json(new ApiResponse(200, await bom.getByLine(lineId), "WF-13 BOM versions retrieved")); });
 export const get = asyncHandler(async (req, res) => { const { versionId } = input.versionParams.parse(req.params); res.json(new ApiResponse(200, await bom.get(versionId), "WF-13 BOM version retrieved")); });

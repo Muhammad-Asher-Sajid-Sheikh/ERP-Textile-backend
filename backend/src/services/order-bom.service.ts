@@ -6,7 +6,7 @@ import type * as input from "../validators/order-bom.validator.js";
 import type { batchInput, custodyInput } from "../validators/order-bom.validator.js";
 import { z } from "zod";
 
-type Context = BusinessContext & { role: Role };
+type Context = BusinessContext & { role: Role; department?: string | null };
 type Create = import("zod").infer<typeof input.createBomInput>;
 const materialInclude = { items: true, routeOperations: { orderBy: { sequence: "asc" as const } }, batches: { orderBy: { recordedAt: "asc" as const }, include: { actualConsumption: true } }, custody: true } satisfies Prisma.OrderSpecificBomVersionInclude;
 const moneyDecimal = (v: string | Prisma.Decimal) => new Prisma.Decimal(v);
@@ -153,7 +153,7 @@ export async function recordCustody(id: string, rows: z.infer<typeof custodyInpu
     if (!bom || bom.status !== "APPROVED") throw new ApiError(409, "Approved BOM is required for order-material custody reconciliation", "WF13_BOM_NOT_APPROVED");
     const byId = new Map(bom.items.map((item) => [item.id, item]));
     for (const row of rows) if (!byId.has(row.materialId) || row.quantityUnit !== byId.get(row.materialId)!.quantityUnit) throw new ApiError(422, "Custody line must reference a BOM material in the same UOM", "WF13_CUSTODY_PROVENANCE_INVALID");
-    if (rows.some((row) => row.verified) && context.role !== "MERCHANDISE") throw new ApiError(403, "Only procurement custody verification may mark stock verified", "WF13_CUSTODY_VERIFICATION_ROLE_REQUIRED");
+    if (rows.some((row) => row.verified) && context.department?.trim().toUpperCase() !== "PD-SCM") throw new ApiError(403, "Verified inventory and purchase commitments require a user assigned to PD-SCM; unverified entries remain provisional", "WF13_PDSCM_VERIFICATION_REQUIRED");
     const grouped = new Map<string, typeof rows[number]>(); const sources = new Set<string>();
     for (const row of rows) { const key = `${row.materialId}:${row.custodyClass}`; const sourceKey = `${row.materialId}:${row.sourceRef.toLowerCase()}`; if (grouped.has(key)) throw new ApiError(422, "Custody submission cannot duplicate a material/custody class", "WF13_CUSTODY_DUPLICATE_CLASS"); if (sources.has(sourceKey)) throw new ApiError(422, "The same stock or purchase reference cannot be counted in multiple custody classes", "WF13_CUSTODY_DOUBLE_COUNT_BLOCKED"); grouped.set(key, row); sources.add(sourceKey); }
     const classes = ["PHYSICALLY_ISSUED_UNCONSUMED", "USABLE_STORES", "VERIFIED_VENDOR_HELD", "RECEIVED_QUARANTINE", "REJECTED_OR_RETURNED", "RECEIVED_ACCEPTED", "FIRM_UNRECEIVED_PURCHASE"] as const;
