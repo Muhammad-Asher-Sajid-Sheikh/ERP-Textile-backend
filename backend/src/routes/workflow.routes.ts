@@ -9,6 +9,7 @@ import * as quotation from "../controllers/quotation.controller.js";
 import * as technicalSpecification from "../controllers/technical-specification.controller.js";
 import * as sdar from "../controllers/sdar.controller.js";
 import * as developmentSample from "../controllers/development-sample.controller.js";
+import * as purchaseOrders from "../controllers/purchase-order.controller.js";
 const router = Router();
 // Per-route guards keep the original WF-01 router's permissions unchanged.
 const read = [
@@ -26,6 +27,7 @@ const merchandiser = [checktoken, checkApproved, requireRole("MERCHANDISE")];
 const production = [checktoken, checkApproved, requireRole("PRODUCTION")];
 const technicalSpecRead = [checktoken, checkApproved, requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "PRODUCTION")];
 const sdarRead = [checktoken, checkApproved, requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "PRODUCTION")];
+const poRead = [checktoken, checkApproved, requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "PRODUCTION", "ACCOUNTS")];
 
 const ecsRead = [checktoken, checkApproved, requireRole("MARKETING", "MANAGEMENT")];
 const quotationRead = [checktoken, checkApproved, requireRole("MARKETING", "MANAGEMENT")];
@@ -53,6 +55,15 @@ router.post("/inquiries/:inquiryId/development-samples/:sampleId/counter-sample"
 router.post("/inquiries/:inquiryId/development-samples/:sampleId/qa-release", checktoken, checkApproved, requireRole("MANAGEMENT"), developmentSample.qaRelease);
 router.post("/inquiries/:inquiryId/development-samples/:sampleId/dispatch", ...production, developmentSample.dispatch);
 router.post("/inquiries/:inquiryId/development-samples/:sampleId/customer-response", ...marketing, developmentSample.response);
+router.post("/purchase-orders", ...marketing, purchaseOrders.register);
+router.get("/purchase-orders", ...poRead, purchaseOrders.list);
+router.get("/purchase-orders/:poId", ...poRead, purchaseOrders.get);
+router.post("/purchase-orders/:poId/revisions", ...marketing, purchaseOrders.amend);
+router.post("/purchase-orders/:poId/revisions/:revisionId/verifications", checktoken, checkApproved, requireRole("MARKETING", "PRODUCTION", "MERCHANDISE", "ACCOUNTS"), purchaseOrders.verify);
+router.post("/purchase-orders/:poId/revisions/:revisionId/discrepancies", ...marketing, purchaseOrders.discrepancy);
+router.post("/purchase-orders/:poId/revisions/:revisionId/discrepancies/:discrepancyId/customer-query", ...marketing, purchaseOrders.customerQuery);
+router.post("/purchase-orders/:poId/revisions/:revisionId/discrepancies/:discrepancyId/customer-response", ...marketing, purchaseOrders.customerResponse);
+router.post("/purchase-orders/:poId/revisions/:revisionId/management-approval", checktoken, checkApproved, requireRole("MANAGEMENT"), purchaseOrders.approve);
 router.post("/inquiries/:id/quotations", ...marketing, quotation.create);
 router.get("/inquiries/:id/quotations", ...quotationRead, quotation.list);
 router.get("/inquiries/:id/quotations/:quotationId", ...quotationRead, quotation.get);

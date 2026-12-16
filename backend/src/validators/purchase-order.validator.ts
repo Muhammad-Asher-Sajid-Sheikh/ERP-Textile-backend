@@ -1,0 +1,22 @@
+import { z } from "zod";
+import { pagination, text, uuid } from "./common.validator.js";
+const positive = z.string().regex(/^\d+(?:\.\d{1,12})?$/).refine((v) => Number(v) > 0);
+const attachment = z.strictObject({ filename: z.string().min(1).max(180).regex(/^[a-zA-Z0-9][a-zA-Z0-9._ -]*$/), mediaType: z.enum(["application/pdf", "image/png", "image/jpeg", "text/plain", "message/rfc822"]), base64: z.string().min(4).max(6990508).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/) });
+const line = z.strictObject({ lineNumber: text.max(80), inquiryId: uuid, ecsVersionId: uuid, quotationVersionId: uuid, sdarVersionId: uuid.nullable().optional(), developmentSampleId: uuid, skuReference: z.string().trim().max(200).nullable().optional(), b3SnapshotId: uuid.nullable().optional(), b4SnapshotId: uuid.nullable().optional(), quantity: positive, quantityUnit: text.max(60), unitPrice: positive, currency: z.string().regex(/^[A-Z]{3}$/) });
+const lines = z.array(line).min(1).max(200).superRefine((items, ctx) => {
+  const ids = items.map((item) => item.lineNumber);
+  if (new Set(ids).size !== ids.length) ctx.addIssue({ code: "custom", message: "PO line numbers must be unique", path: [] });
+});
+export const poParams = z.strictObject({ poId: uuid });
+export const revisionParams = poParams.extend({ revisionId: uuid });
+export const inquiryParams = z.strictObject({ inquiryId: uuid });
+export const poQuery = z.strictObject({ ...pagination, status: z.string().optional() });
+export const registerPoInput = z.strictObject({ customerId: uuid, buyerLegalEntity: z.string().trim().max(250).nullable().optional(), poNumber: text.max(120), poDate: z.iso.datetime({ offset: true }).transform((v) => new Date(v)).nullable().optional(), sourceChannel: text.max(120), originalDocument: z.string().trim().max(4000).nullable().optional(), attachment: attachment.nullable().optional(), lines });
+export const amendPoInput = registerPoInput.omit({ customerId: true }).extend({ expectedRevision: z.number().int().positive(), amendmentReason: text.max(2000) });
+export const verificationInput = z.strictObject({ area: z.enum(["TECHNICAL", "SAMPLE_REFERENCE", "COMMERCIAL", "QUANTITY", "DELIVERY_CAPACITY", "PAYMENT", "DOCUMENTATION"]), outcome: z.enum(["VERIFIED", "DISCREPANCY", "NOT_APPLICABLE"]), findings: z.array(text.max(1000)).max(100), evidence: z.array(text.max(500)).max(100), reason: text.max(2000) });
+export const discrepancyInput = z.strictObject({ lineId: uuid.nullable().optional(), category: text.max(100), description: text.max(2000) });
+export const customerQueryInput = z.strictObject({ question: text.max(2000) });
+export const customerResponseInput = z.strictObject({ responseReference: text.max(500), resolution: text.max(2000) });
+export const managementApprovalInput = z.strictObject({ reason: text.max(2000), releaseConditions: z.array(text.max(1000)).max(100) });
+export type RegisterPo = z.infer<typeof registerPoInput>;
+export type Amendment = z.infer<typeof amendPoInput>;
