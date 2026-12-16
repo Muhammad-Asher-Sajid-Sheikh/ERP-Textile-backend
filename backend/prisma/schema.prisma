@@ -1601,6 +1601,7 @@ model SampleDevelopmentRequestVersion {
   approvedAt               DateTime?
   rejectedAt               DateTime?
   decisionReason           String?
+  samples                  DevelopmentSample[]
   status                   String @default("DRAFT")
   createdById              String
   createdAt                DateTime @default(now())
@@ -1616,7 +1617,9 @@ model DevelopmentSample {
   sampleNumber      String @unique
   inquiryId         String
   sdarVersionId     String
+  sdarVersion       SampleDevelopmentRequestVersion @relation(fields: [sdarVersionId], references: [id], onDelete: Restrict)
   sampleType        String
+  purpose           String
   sampleRevision    Int @default(1)
   physicalSampleId  String?
   specificationId   String?
@@ -1629,6 +1632,7 @@ model DevelopmentSample {
   completedAt       DateTime?
   productionData    Json?
   materialLedger    Json?
+  materialTransactions DevelopmentSampleMaterialTransaction[]
   initialCostReview Json?
   finalCostReview   Json?
   validation        Json?
@@ -1643,6 +1647,22 @@ model DevelopmentSample {
   @@index([inquiryId, status])
   @@index([sdarVersionId])
   @@unique([sampleNumber, sampleRevision])
+}
+
+model DevelopmentSampleMaterialTransaction {
+  id                 String @id @default(uuid())
+  sampleId           String
+  sample             DevelopmentSample @relation(fields: [sampleId], references: [id], onDelete: Restrict)
+  transactionType    String
+  materialReference  String
+  specification      String?
+  quantity           Decimal @db.Decimal(38, 12)
+  unit               String
+  sourceReference    String?
+  stageCode          String?
+  recordedById       String
+  recordedAt         DateTime @default(now())
+  @@index([sampleId, recordedAt])
 }
 
 // WF-10: PO header versions preserve received documents and commercial state.

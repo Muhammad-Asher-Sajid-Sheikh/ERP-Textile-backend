@@ -8,6 +8,7 @@ import * as ecsApproval from "../controllers/ecs-approval.controller.js";
 import * as quotation from "../controllers/quotation.controller.js";
 import * as technicalSpecification from "../controllers/technical-specification.controller.js";
 import * as sdar from "../controllers/sdar.controller.js";
+import * as developmentSample from "../controllers/development-sample.controller.js";
 const router = Router();
 // Per-route guards keep the original WF-01 router's permissions unchanged.
 const read = [
@@ -41,6 +42,17 @@ router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/decisi
 router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/revisions", ...marketing, sdar.revise);
 router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/hold", ...marketing, sdar.hold);
 router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/cancel", ...marketing, sdar.cancel);
+router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/versions/:versionId/samples", ...marketing, developmentSample.create);
+router.get("/inquiries/:inquiryId/development-samples", ...sdarRead, developmentSample.list);
+router.post("/inquiries/:inquiryId/development-samples/:sampleId/start", ...production, developmentSample.start);
+router.post("/inquiries/:inquiryId/development-samples/:sampleId/material-transactions", ...production, developmentSample.material);
+router.post("/inquiries/:inquiryId/development-samples/:sampleId/complete", ...production, developmentSample.complete);
+router.post("/inquiries/:inquiryId/development-samples/:sampleId/cost-reviews/:phase", ...production, developmentSample.costReview);
+router.post("/inquiries/:inquiryId/development-samples/:sampleId/internal-validation", ...production, developmentSample.validate);
+router.post("/inquiries/:inquiryId/development-samples/:sampleId/counter-sample", ...production, developmentSample.retain);
+router.post("/inquiries/:inquiryId/development-samples/:sampleId/qa-release", checktoken, checkApproved, requireRole("MANAGEMENT"), developmentSample.qaRelease);
+router.post("/inquiries/:inquiryId/development-samples/:sampleId/dispatch", ...production, developmentSample.dispatch);
+router.post("/inquiries/:inquiryId/development-samples/:sampleId/customer-response", ...marketing, developmentSample.response);
 router.post("/inquiries/:id/quotations", ...marketing, quotation.create);
 router.get("/inquiries/:id/quotations", ...quotationRead, quotation.list);
 router.get("/inquiries/:id/quotations/:quotationId", ...quotationRead, quotation.get);
