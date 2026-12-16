@@ -7,6 +7,7 @@ import * as ecs from "../controllers/ecs.controller.js";
 import * as ecsApproval from "../controllers/ecs-approval.controller.js";
 import * as quotation from "../controllers/quotation.controller.js";
 import * as technicalSpecification from "../controllers/technical-specification.controller.js";
+import * as sdar from "../controllers/sdar.controller.js";
 const router = Router();
 // Per-route guards keep the original WF-01 router's permissions unchanged.
 const read = [
@@ -23,12 +24,23 @@ const marketing = [checktoken, checkApproved, requireRole("MARKETING")];
 const merchandiser = [checktoken, checkApproved, requireRole("MERCHANDISE")];
 const production = [checktoken, checkApproved, requireRole("PRODUCTION")];
 const technicalSpecRead = [checktoken, checkApproved, requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "PRODUCTION")];
+const sdarRead = [checktoken, checkApproved, requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "PRODUCTION")];
 
 const ecsRead = [checktoken, checkApproved, requireRole("MARKETING", "MANAGEMENT")];
 const quotationRead = [checktoken, checkApproved, requireRole("MARKETING", "MANAGEMENT")];
 router.post("/technical-specification-snapshots", ...production, technicalSpecification.create);
 router.get("/technical-specification-snapshots/:id", ...technicalSpecRead, technicalSpecification.get);
 router.get("/technical-specification-snapshots/subjects/:subjectType/:subjectId", ...technicalSpecRead, technicalSpecification.list);
+router.post("/inquiries/:inquiryId/sample-development-requests", ...marketing, sdar.create);
+router.get("/inquiries/:inquiryId/sample-development-requests", ...sdarRead, sdar.list);
+router.get("/inquiries/:inquiryId/sample-development-requests/:requestId", ...sdarRead, sdar.get);
+router.patch("/inquiries/:inquiryId/sample-development-requests/:requestId", ...marketing, sdar.update);
+router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/production-inputs", ...production, sdar.productionInputs);
+router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/submit", ...marketing, sdar.submit);
+router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/decision", checktoken, checkApproved, requireRole("MANAGEMENT"), sdar.decision);
+router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/revisions", ...marketing, sdar.revise);
+router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/hold", ...marketing, sdar.hold);
+router.post("/inquiries/:inquiryId/sample-development-requests/:requestId/cancel", ...marketing, sdar.cancel);
 router.post("/inquiries/:id/quotations", ...marketing, quotation.create);
 router.get("/inquiries/:id/quotations", ...quotationRead, quotation.list);
 router.get("/inquiries/:id/quotations/:quotationId", ...quotationRead, quotation.get);

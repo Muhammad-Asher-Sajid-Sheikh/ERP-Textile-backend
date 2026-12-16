@@ -1559,6 +1559,8 @@ model SampleDevelopmentRequestVersion {
   ecsVersionId             String?
   quotationVersionId       String?
   commercialBasis          String
+  ultimateClient           String?
+  seasonProgram            String?
   sampleType               String
   purpose                  String
   productReference         String
@@ -1572,6 +1574,14 @@ model SampleDevelopmentRequestVersion {
   quantityUnit             String
   requiredDate             DateTime?
   dispatchDestination      String?
+  customerRequirements     Json?
+  commercialAssumptions    String[] @default([])
+  priceValidity            DateTime?
+  revalidationConditions  String[] @default([])
+  deferredCostingReason   String?
+  customerSeriousness     String?
+  commercialJustification String?
+  costRecoveryResponsibility String?
   costCurrency             String?
   expectedMaterialCost     Decimal? @db.Decimal(38, 12)
   expectedServiceCost      Decimal? @db.Decimal(38, 12)
@@ -1584,8 +1594,13 @@ model SampleDevelopmentRequestVersion {
   managementDecisionById  String?
   managementDecisionAt    DateTime?
   productionInputs         Json?
-  customerRequirements    Json?
+  internalReviewRequirements String[] @default([])
+  assignedMarketingId      String?
   dispatchControls        Json?
+  submittedAt              DateTime?
+  approvedAt               DateTime?
+  rejectedAt               DateTime?
+  decisionReason           String?
   status                   String @default("DRAFT")
   createdById              String
   createdAt                DateTime @default(now())
