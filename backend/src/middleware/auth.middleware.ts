@@ -35,6 +35,7 @@ export const checktoken = asyncHandler(async (req, _res, next) => {
       id: true,
       email: true,
       role: true,
+      department: true,
       status: true,
     },
   });

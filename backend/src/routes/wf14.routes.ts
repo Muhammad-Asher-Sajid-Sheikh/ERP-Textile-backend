@@ -1,0 +1,18 @@
+import { Router } from "express";
+import { checktoken } from "../middleware/auth.middleware.js";
+import { checkApproved, requireRole } from "../middleware/rbac.middleware.js";
+import * as wf14 from "../controllers/wf14.controller.js";
+const router = Router();
+router.use(checktoken, checkApproved);
+router.post("/order-lines/:lineId/gate-a", requireRole("PRODUCTION"), wf14.gateAProposal);
+router.post("/gate-a/:gateId/management-approval", requireRole("MANAGEMENT"), wf14.gateADecision);
+router.post("/gate-a/:gateId/activities", requireRole("PRODUCTION", "MERCHANDISE"), wf14.gateAActivity);
+router.post("/order-lines/:lineId/gate-b", requireRole("PRODUCTION"), wf14.gateBCreate);
+router.get("/gate-b/:gateId", requireRole("PRODUCTION", "MERCHANDISE", "MANAGEMENT", "MARKETING"), wf14.gateBGet);
+router.post("/gate-b/:gateId/qa-review", requireRole("PRODUCTION"), wf14.gateBReview);
+router.post("/gate-b/:gateId/customer-response", requireRole("MARKETING"), wf14.gateBCustomerResponse);
+router.post("/order-lines/:lineId/gate-c", requireRole("PRODUCTION"), wf14.gateCCreate);
+router.get("/gate-c/:gateId", requireRole("PRODUCTION", "MERCHANDISE", "MANAGEMENT", "MARKETING"), wf14.gateCGet);
+router.post("/gate-c/:gateId/confirm/:area", requireRole("PRODUCTION", "MERCHANDISE"), wf14.gateCConfirm);
+router.post("/gate-c/:gateId/management-authorization", requireRole("MANAGEMENT"), wf14.gateCApprove);
+export default router;
