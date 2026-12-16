@@ -1,0 +1,11 @@
+import { z } from "zod";
+import { text, uuid } from "./common.validator.js";
+const positive = z.string().regex(/^\d+(?:\.\d{1,12})?$/).refine((value) => Number(value) > 0);
+const nonnegative = z.string().regex(/^\d+(?:\.\d{1,12})?$/);
+const percent = z.string().regex(/^\d+(?:\.\d{1,6})?$/).refine((value) => Number(value) <= 100);
+const line = z.strictObject({ purchaseOrderLineId: uuid, salesContractLineId: uuid, minusTolerancePercent: percent, plusTolerancePercent: percent, toleranceEvidenceReference: text.max(500), managementShipmentTarget: positive, internalProductionAllowance: nonnegative, productionAllowanceUnit: text.max(60), bomProductionBasisQuantity: positive, bomProductionBasisUnit: text.max(60), sampleStorageLocation: text.max(300) });
+export const orderParams = z.strictObject({ orderId: uuid });
+export const createOrderInput = z.strictObject({ orderMode: z.enum(["ATX_JOINT", "BBTI_ONLY"]), exceptionConditionAcknowledgements: z.array(text.max(1000)).max(100), lines: z.array(line).min(1).max(200) });
+export const activationInput = z.strictObject({ expectedRevision: z.number().int().positive(), reason: text.max(2000), evidence: z.array(text.max(500)).min(1).max(30) });
+export const sequenceInput = z.strictObject({ prefix: z.string().trim().min(1).max(40).regex(/^[A-Za-z0-9/-]+$/), nextValue: z.number().int().positive(), width: z.number().int().min(1).max(12), active: z.boolean(), reason: text.max(2000) });
+export const poParams = z.strictObject({ poId: uuid });

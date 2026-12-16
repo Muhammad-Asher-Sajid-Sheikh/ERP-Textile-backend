@@ -9,8 +9,8 @@
  * 🟢 You can import this file directly.
  */
 import type * as runtime from "@prisma/client/runtime/client"
-import type * as $Enums from "../enums"
-import type * as Prisma from "../internal/prismaNamespace"
+import type * as $Enums from "../enums.js"
+import type * as Prisma from "../internal/prismaNamespace.js"
 
 /**
  * Model OrderBom
@@ -273,6 +273,7 @@ export type OrderBomWhereInput = {
   createdAt?: Prisma.DateTimeFilter<"OrderBom"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"OrderBom"> | Date | string
   items?: Prisma.OrderBomItemListRelationFilter
+  workingInstructions?: Prisma.OrderWorkingInstructionListRelationFilter
 }
 
 export type OrderBomOrderByWithRelationInput = {
@@ -289,6 +290,7 @@ export type OrderBomOrderByWithRelationInput = {
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   items?: Prisma.OrderBomItemOrderByRelationAggregateInput
+  workingInstructions?: Prisma.OrderWorkingInstructionOrderByRelationAggregateInput
 }
 
 export type OrderBomWhereUniqueInput = Prisma.AtLeast<{
@@ -309,6 +311,7 @@ export type OrderBomWhereUniqueInput = Prisma.AtLeast<{
   createdAt?: Prisma.DateTimeFilter<"OrderBom"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"OrderBom"> | Date | string
   items?: Prisma.OrderBomItemListRelationFilter
+  workingInstructions?: Prisma.OrderWorkingInstructionListRelationFilter
 }, "id" | "icnNo_skuId_version">
 
 export type OrderBomOrderByWithAggregationInput = {
@@ -363,6 +366,7 @@ export type OrderBomCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   items?: Prisma.OrderBomItemCreateNestedManyWithoutBomInput
+  workingInstructions?: Prisma.OrderWorkingInstructionCreateNestedManyWithoutOrderBomInput
 }
 
 export type OrderBomUncheckedCreateInput = {
@@ -379,6 +383,7 @@ export type OrderBomUncheckedCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   items?: Prisma.OrderBomItemUncheckedCreateNestedManyWithoutBomInput
+  workingInstructions?: Prisma.OrderWorkingInstructionUncheckedCreateNestedManyWithoutOrderBomInput
 }
 
 export type OrderBomUpdateInput = {
@@ -395,6 +400,7 @@ export type OrderBomUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   items?: Prisma.OrderBomItemUpdateManyWithoutBomNestedInput
+  workingInstructions?: Prisma.OrderWorkingInstructionUpdateManyWithoutOrderBomNestedInput
 }
 
 export type OrderBomUncheckedUpdateInput = {
@@ -411,6 +417,7 @@ export type OrderBomUncheckedUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   items?: Prisma.OrderBomItemUncheckedUpdateManyWithoutBomNestedInput
+  workingInstructions?: Prisma.OrderWorkingInstructionUncheckedUpdateManyWithoutOrderBomNestedInput
 }
 
 export type OrderBomCreateManyInput = {
@@ -522,6 +529,11 @@ export type OrderBomScalarRelationFilter = {
   isNot?: Prisma.OrderBomWhereInput
 }
 
+export type OrderBomNullableScalarRelationFilter = {
+  is?: Prisma.OrderBomWhereInput | null
+  isNot?: Prisma.OrderBomWhereInput | null
+}
+
 export type EnumBomStatusFieldUpdateOperationsInput = {
   set?: $Enums.BomStatus
 }
@@ -540,6 +552,22 @@ export type OrderBomUpdateOneRequiredWithoutItemsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.OrderBomUpdateToOneWithWhereWithoutItemsInput, Prisma.OrderBomUpdateWithoutItemsInput>, Prisma.OrderBomUncheckedUpdateWithoutItemsInput>
 }
 
+export type OrderBomCreateNestedOneWithoutWorkingInstructionsInput = {
+  create?: Prisma.XOR<Prisma.OrderBomCreateWithoutWorkingInstructionsInput, Prisma.OrderBomUncheckedCreateWithoutWorkingInstructionsInput>
+  connectOrCreate?: Prisma.OrderBomCreateOrConnectWithoutWorkingInstructionsInput
+  connect?: Prisma.OrderBomWhereUniqueInput
+}
+
+export type OrderBomUpdateOneWithoutWorkingInstructionsNestedInput = {
+  create?: Prisma.XOR<Prisma.OrderBomCreateWithoutWorkingInstructionsInput, Prisma.OrderBomUncheckedCreateWithoutWorkingInstructionsInput>
+  connectOrCreate?: Prisma.OrderBomCreateOrConnectWithoutWorkingInstructionsInput
+  upsert?: Prisma.OrderBomUpsertWithoutWorkingInstructionsInput
+  disconnect?: Prisma.OrderBomWhereInput | boolean
+  delete?: Prisma.OrderBomWhereInput | boolean
+  connect?: Prisma.OrderBomWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.OrderBomUpdateToOneWithWhereWithoutWorkingInstructionsInput, Prisma.OrderBomUpdateWithoutWorkingInstructionsInput>, Prisma.OrderBomUncheckedUpdateWithoutWorkingInstructionsInput>
+}
+
 export type OrderBomCreateWithoutItemsInput = {
   id?: string
   icnNo: string
@@ -553,6 +581,7 @@ export type OrderBomCreateWithoutItemsInput = {
   approvedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  workingInstructions?: Prisma.OrderWorkingInstructionCreateNestedManyWithoutOrderBomInput
 }
 
 export type OrderBomUncheckedCreateWithoutItemsInput = {
@@ -568,6 +597,7 @@ export type OrderBomUncheckedCreateWithoutItemsInput = {
   approvedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  workingInstructions?: Prisma.OrderWorkingInstructionUncheckedCreateNestedManyWithoutOrderBomInput
 }
 
 export type OrderBomCreateOrConnectWithoutItemsInput = {
@@ -599,6 +629,7 @@ export type OrderBomUpdateWithoutItemsInput = {
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  workingInstructions?: Prisma.OrderWorkingInstructionUpdateManyWithoutOrderBomNestedInput
 }
 
 export type OrderBomUncheckedUpdateWithoutItemsInput = {
@@ -614,6 +645,87 @@ export type OrderBomUncheckedUpdateWithoutItemsInput = {
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  workingInstructions?: Prisma.OrderWorkingInstructionUncheckedUpdateManyWithoutOrderBomNestedInput
+}
+
+export type OrderBomCreateWithoutWorkingInstructionsInput = {
+  id?: string
+  icnNo: string
+  atxScIon?: string | null
+  skuId: string
+  version?: number
+  status?: $Enums.BomStatus
+  revisionReason?: string | null
+  createdById: string
+  approvedById?: string | null
+  approvedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  items?: Prisma.OrderBomItemCreateNestedManyWithoutBomInput
+}
+
+export type OrderBomUncheckedCreateWithoutWorkingInstructionsInput = {
+  id?: string
+  icnNo: string
+  atxScIon?: string | null
+  skuId: string
+  version?: number
+  status?: $Enums.BomStatus
+  revisionReason?: string | null
+  createdById: string
+  approvedById?: string | null
+  approvedAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  items?: Prisma.OrderBomItemUncheckedCreateNestedManyWithoutBomInput
+}
+
+export type OrderBomCreateOrConnectWithoutWorkingInstructionsInput = {
+  where: Prisma.OrderBomWhereUniqueInput
+  create: Prisma.XOR<Prisma.OrderBomCreateWithoutWorkingInstructionsInput, Prisma.OrderBomUncheckedCreateWithoutWorkingInstructionsInput>
+}
+
+export type OrderBomUpsertWithoutWorkingInstructionsInput = {
+  update: Prisma.XOR<Prisma.OrderBomUpdateWithoutWorkingInstructionsInput, Prisma.OrderBomUncheckedUpdateWithoutWorkingInstructionsInput>
+  create: Prisma.XOR<Prisma.OrderBomCreateWithoutWorkingInstructionsInput, Prisma.OrderBomUncheckedCreateWithoutWorkingInstructionsInput>
+  where?: Prisma.OrderBomWhereInput
+}
+
+export type OrderBomUpdateToOneWithWhereWithoutWorkingInstructionsInput = {
+  where?: Prisma.OrderBomWhereInput
+  data: Prisma.XOR<Prisma.OrderBomUpdateWithoutWorkingInstructionsInput, Prisma.OrderBomUncheckedUpdateWithoutWorkingInstructionsInput>
+}
+
+export type OrderBomUpdateWithoutWorkingInstructionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  icnNo?: Prisma.StringFieldUpdateOperationsInput | string
+  atxScIon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  skuId?: Prisma.StringFieldUpdateOperationsInput | string
+  version?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.EnumBomStatusFieldUpdateOperationsInput | $Enums.BomStatus
+  revisionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdById?: Prisma.StringFieldUpdateOperationsInput | string
+  approvedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  items?: Prisma.OrderBomItemUpdateManyWithoutBomNestedInput
+}
+
+export type OrderBomUncheckedUpdateWithoutWorkingInstructionsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  icnNo?: Prisma.StringFieldUpdateOperationsInput | string
+  atxScIon?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  skuId?: Prisma.StringFieldUpdateOperationsInput | string
+  version?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.EnumBomStatusFieldUpdateOperationsInput | $Enums.BomStatus
+  revisionReason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdById?: Prisma.StringFieldUpdateOperationsInput | string
+  approvedById?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  items?: Prisma.OrderBomItemUncheckedUpdateManyWithoutBomNestedInput
 }
 
 
@@ -623,10 +735,12 @@ export type OrderBomUncheckedUpdateWithoutItemsInput = {
 
 export type OrderBomCountOutputType = {
   items: number
+  workingInstructions: number
 }
 
 export type OrderBomCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   items?: boolean | OrderBomCountOutputTypeCountItemsArgs
+  workingInstructions?: boolean | OrderBomCountOutputTypeCountWorkingInstructionsArgs
 }
 
 /**
@@ -646,6 +760,13 @@ export type OrderBomCountOutputTypeCountItemsArgs<ExtArgs extends runtime.Types.
   where?: Prisma.OrderBomItemWhereInput
 }
 
+/**
+ * OrderBomCountOutputType without action
+ */
+export type OrderBomCountOutputTypeCountWorkingInstructionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.OrderWorkingInstructionWhereInput
+}
+
 
 export type OrderBomSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -661,6 +782,7 @@ export type OrderBomSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   createdAt?: boolean
   updatedAt?: boolean
   items?: boolean | Prisma.OrderBom$itemsArgs<ExtArgs>
+  workingInstructions?: boolean | Prisma.OrderBom$workingInstructionsArgs<ExtArgs>
   _count?: boolean | Prisma.OrderBomCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["orderBom"]>
 
@@ -712,6 +834,7 @@ export type OrderBomSelectScalar = {
 export type OrderBomOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "icnNo" | "atxScIon" | "skuId" | "version" | "status" | "revisionReason" | "createdById" | "approvedById" | "approvedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["orderBom"]>
 export type OrderBomInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   items?: boolean | Prisma.OrderBom$itemsArgs<ExtArgs>
+  workingInstructions?: boolean | Prisma.OrderBom$workingInstructionsArgs<ExtArgs>
   _count?: boolean | Prisma.OrderBomCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type OrderBomIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -721,6 +844,7 @@ export type $OrderBomPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
   name: "OrderBom"
   objects: {
     items: Prisma.$OrderBomItemPayload<ExtArgs>[]
+    workingInstructions: Prisma.$OrderWorkingInstructionPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1130,6 +1254,7 @@ readonly fields: OrderBomFieldRefs;
 export interface Prisma__OrderBomClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   items<T extends Prisma.OrderBom$itemsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.OrderBom$itemsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$OrderBomItemPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  workingInstructions<T extends Prisma.OrderBom$workingInstructionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.OrderBom$workingInstructionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$OrderWorkingInstructionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1585,6 +1710,30 @@ export type OrderBom$itemsArgs<ExtArgs extends runtime.Types.Extensions.Internal
   take?: number
   skip?: number
   distinct?: Prisma.OrderBomItemScalarFieldEnum | Prisma.OrderBomItemScalarFieldEnum[]
+}
+
+/**
+ * OrderBom.workingInstructions
+ */
+export type OrderBom$workingInstructionsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the OrderWorkingInstruction
+   */
+  select?: Prisma.OrderWorkingInstructionSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the OrderWorkingInstruction
+   */
+  omit?: Prisma.OrderWorkingInstructionOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderWorkingInstructionInclude<ExtArgs> | null
+  where?: Prisma.OrderWorkingInstructionWhereInput
+  orderBy?: Prisma.OrderWorkingInstructionOrderByWithRelationInput | Prisma.OrderWorkingInstructionOrderByWithRelationInput[]
+  cursor?: Prisma.OrderWorkingInstructionWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.OrderWorkingInstructionScalarFieldEnum | Prisma.OrderWorkingInstructionScalarFieldEnum[]
 }
 
 /**

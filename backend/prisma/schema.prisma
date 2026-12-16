@@ -179,7 +179,7 @@ model PreProductionSample {
   owiId           String
   owi             String  //OrderWorkingInstruction @relation(fields: [owiId], references: [id])
 
-  rackId          String               // Storage rack reference (e.g., "1", "R-02")
+  rackId          String?              // Legacy storage locator; new retention uses immutable retention records
   qcStatus        InternalQcStatus     @default(PENDING)
   isApproved      Boolean              @default(false) // Internal Management Sign-off
   isLocked        Boolean              @default(false)
@@ -190,13 +190,33 @@ model PreProductionSample {
   status          CustomerSampleStatus @default(PENDING) // Customer Feedback Status
   reasonCategory  ReasonCategory?
   remarks         String?              @db.Text
+  retentionRecords PreProductionSampleRetention[]
 
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
 
   @@index([icnNo])
   @@index([owiId])
+  @@unique([icnNo, owiId, ppsVersion])
   @@map("pre_production_samples")
+}
+
+model PreProductionSampleRetention {
+  id                 String @id @default(uuid())
+  ppsId              String
+  pps                PreProductionSample @relation(fields: [ppsId], references: [id], onDelete: Restrict)
+  sampleCode         String
+  rackLocation       String
+  custodianId        String
+  markingNotes       String?
+  photographRefs     String[]
+  retainedAt         DateTime @default(now())
+  isActive           Boolean @default(true)
+  supersededReason   String?
+  createdById        String
+  createdAt          DateTime @default(now())
+  @@index([rackLocation, isActive])
+  @@index([ppsId, retainedAt])
 }
 
 
@@ -627,6 +647,7 @@ model Inquiry {
   baselines            RequirementBaselineVersion[]
   provisionalRequests  ProvisionalReviewRequest[]
   purchaseOrderLines   PurchaseOrderLine[]
+  erpOrderLines        ErpOrderLine[]
 
   @@unique([customerId, irnYear, irnSerial])
   @@index([customerId, createdAt])
@@ -1641,6 +1662,7 @@ model DevelopmentSample {
   materialLedger    Json?
   materialTransactions DevelopmentSampleMaterialTransaction[]
   purchaseOrderLines PurchaseOrderLine[]
+  salesContractLines SalesContractLine[]
   initialCostReview Json?
   finalCostReview   Json?
   validation        Json?
@@ -1686,8 +1708,316 @@ model PurchaseOrder {
   registeredBy       User @relation("PurchaseOrderRegistrar", fields: [registeredById], references: [id], onDelete: Restrict)
   registeredAt       DateTime @default(now())
   revisions          PurchaseOrderRevision[]
+  salesContract      SalesContract?
+  erpOrders          ErpOrder[]
   @@unique([customerId, poNumber])
   @@index([status, registeredAt])
+}
+
+// WF-11: immutable contract and payment records tied to the verified PO revision.
+model SalesContract {
+  id              String @id @default(uuid())
+  purchaseOrderId String @unique
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  currentRevision Int @default(1)
+  status          String @default("DRAFT")
+  createdById     String
+  createdAt       DateTime @default(now())
+  revisions       SalesContractRevision[]
+  erpOrders       ErpOrder[]
+  @@index([status, createdAt])
+}
+
+model SalesContractRevision {
+  id                  String @id @default(uuid())
+  salesContractId     String
+  salesContract       SalesContract @relation(fields: [salesContractId], references: [id], onDelete: Restrict)
+  poRevisionId        String
+  poRevision          PurchaseOrderRevision @relation(fields: [poRevisionId], references: [id], onDelete: Restrict)
+  revision            Int
+  status              String @default("DRAFT")
+  sellerEntity        String
+  buyerEntity         String
+  invoicingEntity     String?
+  remitterEntity      String?
+  remitterRelationship String?
+  consignee           String?
+  notifyParty         String?
+  ultimateCustomer    String?
+  paymentMethod       String
+  paymentTermsVerifiedById String?
+  paymentTermsVerifiedAt DateTime?
+  paymentTermsEvidence String?
+  currency            String
+  totalValue          Decimal @db.Decimal(38, 12)
+  documentedTotalValue Decimal? @db.Decimal(38, 12)
+  incoterm            String?
+  shipmentSchedule    String?
+  packingTerms        String?
+  testingTerms        String?
+  documentTerms       String?
+  bankDetails         String?
+  sampleReference     String?
+  specialConditions   String?
+  signedCopyRequired  Boolean @default(false)
+  contractNumber      String?
+  issuerEntity        String?
+  acceptanceBasis     String?
+  issuedAt            DateTime?
+  issuedEvidence      String?
+  issuedAttachmentBytes Bytes?
+  issuedAttachmentSha256 String?
+  issuedFilename      String?
+  issuedMediaType     String?
+  acceptedAt          DateTime?
+  acceptedEvidence    String?
+  acceptedAttachmentBytes Bytes?
+  acceptedAttachmentSha256 String?
+  acceptedFilename    String?
+  acceptedMediaType   String?
+  objectionRecorded   Boolean @default(false)
+  createdById         String
+  createdAt           DateTime @default(now())
+  lines               SalesContractLine[]
+  milestones          PaymentMilestone[]
+  discrepancies       SalesContractDiscrepancy[]
+  followups           SalesContractFollowup[]
+  exceptions          FinancialException[]
+  erpOrders           ErpOrder[]
+  @@unique([salesContractId, revision])
+  @@unique([issuerEntity, contractNumber])
+  @@index([poRevisionId, status])
+}
+
+model SalesContractLine {
+  id                 String @id @default(uuid())
+  contractRevisionId String
+  contractRevision   SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  purchaseOrderLineId String
+  purchaseOrderLine  PurchaseOrderLine @relation(fields: [purchaseOrderLineId], references: [id], onDelete: Restrict)
+  developmentSampleId String?
+  developmentSample   DevelopmentSample? @relation(fields: [developmentSampleId], references: [id], onDelete: Restrict)
+  sampleRevision      Int?
+  lineNumber         String
+  skuReference       String?
+  b3SnapshotId       String?
+  b4SnapshotId       String?
+  quantity           Decimal @db.Decimal(38, 12)
+  quantityUnit       String
+  quantityTolerance  String?
+  promisedDeliveryDate DateTime?
+  unitPrice          Decimal @db.Decimal(38, 12)
+  currency           String
+  incoterm           String?
+  shipmentSchedule   String?
+  packingTerms       String?
+  testingTerms       String?
+  sampleReference    String?
+  erpOrderLines      ErpOrderLine[]
+  @@unique([contractRevisionId, lineNumber])
+  @@index([purchaseOrderLineId])
+}
+
+model SalesContractDiscrepancy {
+  id                 String @id @default(uuid())
+  contractRevisionId String
+  contractRevision   SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  field              String
+  poValue            String?
+  contractValue      String?
+  description        String
+  status             String @default("OPEN")
+  resolvedById       String?
+  resolvedAt         DateTime?
+  createdById        String
+  createdAt          DateTime @default(now())
+  @@index([contractRevisionId, status])
+}
+
+model PaymentMilestone {
+  id                 String @id @default(uuid())
+  contractRevisionId String
+  contractRevision   SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  sequence           Int
+  label              String
+  percentage         Decimal? @db.Decimal(9, 6)
+  amount             Decimal @db.Decimal(38, 12)
+  currency           String
+  dueEvent           String
+  dueDate            DateTime?
+  requiredForActivation Boolean @default(true)
+  status             String @default("PAYMENT_EXPECTED")
+  advice             PaymentAdvice[]
+  @@unique([contractRevisionId, sequence])
+  @@index([status, dueDate])
+}
+
+model PaymentAdvice {
+  id                String @id @default(uuid())
+  milestoneId       String
+  milestone         PaymentMilestone @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
+  amount            Decimal @db.Decimal(38, 12)
+  currency          String
+  remitterEntity    String
+  remitterRelationship String?
+  customerInstructionReference String?
+  remitterApprovedById String?
+  remitterApprovedAt DateTime?
+  complianceReviewReference String?
+  bankAccount       String?
+  paymentReference  String
+  adviceDate        DateTime?
+  evidenceReference String
+  status            String @default("CUSTOMER_ADVICE_RECEIVED")
+  receivedById      String
+  receivedAt        DateTime @default(now())
+  credits           PaymentCredit[]
+  @@index([milestoneId, status])
+}
+
+model PaymentCredit {
+  id                String @id @default(uuid())
+  adviceId          String
+  advice            PaymentAdvice @relation(fields: [adviceId], references: [id], onDelete: Restrict)
+  creditedAmount    Decimal @db.Decimal(38, 12)
+  allocatedAmount   Decimal @db.Decimal(38, 12)
+  currency          String
+  bankAccount       String
+  bankReference     String
+  creditedAt        DateTime
+  verifiedById      String
+  verifiedAt        DateTime @default(now())
+  allocationReference String
+  @@index([adviceId, verifiedAt])
+}
+
+model SalesContractFollowup {
+  id                 String @id @default(uuid())
+  contractRevisionId String
+  contractRevision   SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  contactedAt        DateTime
+  channel            String
+  reference          String
+  nextFollowupAt     DateTime?
+  note               String
+  recordedById       String
+  createdAt          DateTime @default(now())
+  @@index([contractRevisionId, contactedAt])
+}
+
+model FinancialException {
+  id                 String @id @default(uuid())
+  contractRevisionId String
+  contractRevision   SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  amountAtRisk       Decimal @db.Decimal(38, 12)
+  currency           String
+  affectedMilestone  String
+  scope              String
+  conditions         String[]
+  reason             String
+  reviewAt           DateTime
+  expiresAt          DateTime
+  status             String @default("APPROVED")
+  approvedById       String
+  approvedAt         DateTime @default(now())
+  revokedById        String?
+  revokedAt          DateTime?
+  revocationReason   String?
+  @@index([contractRevisionId, status, expiresAt])
+}
+
+// WF-12 freezes the cleared commercial scope and authorizes planning only.
+// WF-12: confirmed-order activation and authoritative ICN registration.
+model BbtIcnSequence {
+  id           String @id @default(uuid())
+  sequenceKey  String @unique
+  prefix       String
+  nextValue    Int
+  width        Int
+  active       Boolean @default(true)
+  updatedById  String
+  updatedAt    DateTime @updatedAt
+}
+
+model ErpOrder {
+  id                  String @id @default(uuid())
+  salesContractId     String
+  salesContract       SalesContract @relation(fields: [salesContractId], references: [id], onDelete: Restrict)
+  contractRevisionId  String
+  contractRevision    SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  purchaseOrderId     String
+  purchaseOrder       PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  poRevisionId        String
+  poRevision          PurchaseOrderRevision @relation(fields: [poRevisionId], references: [id], onDelete: Restrict)
+  orderMode           String
+  numberingSource     String?
+  icn                 String? @unique
+  status              String @default("AWAITING_MANAGEMENT_ACTIVATION")
+  revision            Int @default(1)
+  sellerEntity        String
+  buyerEntity         String
+  invoicingEntity     String
+  remitterEntity      String
+  consignee           String
+  notifyParty         String
+  ultimateCustomer    String?
+  paymentMethod       String
+  paymentClearanceStatus String
+  currency            String
+  approvedIncoterm    String?
+  shipmentSchedule    String?
+  financialExceptionIds String[] @default([])
+  exceptionConditionAcknowledgements String[] @default([])
+  bulkProductionBlocked Boolean @default(true)
+  createdById         String
+  createdAt           DateTime @default(now())
+  activatedById       String?
+  activatedAt         DateTime?
+  activationReason    String?
+  activationEvidence  String[] @default([])
+  lines               ErpOrderLine[]
+  @@index([status, createdAt])
+  @@index([purchaseOrderId, poRevisionId])
+}
+
+model ErpOrderLine {
+  id                         String @id @default(uuid())
+  erpOrderId                 String
+  erpOrder                   ErpOrder @relation(fields: [erpOrderId], references: [id], onDelete: Restrict)
+  purchaseOrderLineId        String
+  purchaseOrderLine          PurchaseOrderLine @relation(fields: [purchaseOrderLineId], references: [id], onDelete: Restrict)
+  salesContractLineId        String
+  salesContractLine          SalesContractLine @relation(fields: [salesContractLineId], references: [id], onDelete: Restrict)
+  inquiryId                  String
+  inquiry                    Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  lineNumber                 String
+  skuReference               String
+  b3SnapshotId               String?
+  b3Revision                 Int?
+  b4SnapshotId               String?
+  b4Revision                 Int?
+  approvedSampleId           String
+  approvedSampleRevision     Int
+  sampleStorageLocation      String
+  contractOrderedQuantity    Decimal @db.Decimal(38, 12)
+  quantityUnit               String
+  minusTolerancePercent      Decimal @db.Decimal(9, 6)
+  plusTolerancePercent       Decimal @db.Decimal(9, 6)
+  toleranceEvidenceReference String
+  minimumShipmentQuantity    Decimal @db.Decimal(38, 12)
+  maximumShipmentQuantity    Decimal @db.Decimal(38, 12)
+  managementShipmentTarget   Decimal @db.Decimal(38, 12)
+  internalProductionAllowance Decimal @db.Decimal(38, 12)
+  productionAllowanceUnit    String
+  bomProductionBasisQuantity Decimal @db.Decimal(38, 12)
+  bomProductionBasisUnit     String
+  approvedUnitPrice          Decimal @db.Decimal(38, 12)
+  currency                   String
+  incoterm                   String?
+  deliveryDate               DateTime?
+  @@unique([erpOrderId, lineNumber])
+  @@unique([erpOrderId, purchaseOrderLineId])
+  @@index([inquiryId])
 }
 
 model PurchaseOrderRevision {
@@ -1696,6 +2026,8 @@ model PurchaseOrderRevision {
   purchaseOrder     PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
   revision          Int
   poDate            DateTime?
+  paymentTerms      String?
+  paymentMethod     String?
   receivedAt        DateTime @default(now())
   sourceChannel     String
   originalDocument  String?
@@ -1715,6 +2047,8 @@ model PurchaseOrderRevision {
   lines             PurchaseOrderLine[]
   verifications     PurchaseOrderVerification[]
   discrepancies     PurchaseOrderDiscrepancy[]
+  salesContractRevisions SalesContractRevision[]
+  erpOrders             ErpOrder[]
   @@unique([purchaseOrderId, revision])
   @@index([status, receivedAt])
 }
@@ -1742,9 +2076,17 @@ model PurchaseOrderLine {
   b4Snapshot              TechnicalSpecificationSnapshotReference? @relation("PoLineB4", fields: [b4SnapshotId], references: [snapshotId], onDelete: Restrict)
   quantity                Decimal @db.Decimal(38, 12)
   quantityUnit            String
+  quantityTolerance       String?
   unitPrice               Decimal? @db.Decimal(38, 12)
   currency                String?
+  promisedDeliveryDate    DateTime?
+  destination             String?
+  incoterm                String?
+  packingRequirement      String?
+  inspectionRequirement  String?
   verification            Json?
+  salesContractLines      SalesContractLine[]
+  erpOrderLines           ErpOrderLine[]
   @@unique([poRevisionId, lineNumber])
   @@index([inquiryId])
 }
@@ -1759,6 +2101,7 @@ model PurchaseOrderVerification {
   findings        String[] @default([])
   verifiedById    String
   verifiedAt      DateTime @default(now())
+  data            Json @default("{}")
   @@unique([poRevisionId, area])
   @@index([area, outcome])
 }
