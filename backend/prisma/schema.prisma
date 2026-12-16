@@ -2017,7 +2017,160 @@ model ErpOrderLine {
   deliveryDate               DateTime?
   @@unique([erpOrderId, lineNumber])
   @@unique([erpOrderId, purchaseOrderLineId])
+  bomVersions                OrderSpecificBomVersion[]
   @@index([inquiryId])
+}
+
+enum OrderBomVersionStatus {
+  DRAFT
+  PENDING_TECHNICAL_VALIDATION
+  PENDING_FINANCIAL_REVIEW
+  PENDING_MANAGEMENT_APPROVAL
+  APPROVED
+  SUPERSEDED
+  REJECTED
+}
+
+enum BomInventoryCustodyClass {
+  CONSUMED
+  PHYSICALLY_ISSUED_UNCONSUMED
+  USABLE_STORES
+  VERIFIED_VENDOR_HELD
+  RECEIVED_QUARANTINE
+  REJECTED_OR_RETURNED
+  RECEIVED_ACCEPTED
+  FIRM_UNRECEIVED_PURCHASE
+}
+
+model OrderSpecificBomVersion {
+  id                       String @id @default(uuid())
+  erpOrderLineId           String
+  erpOrderLine             ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  version                  Int
+  status                   OrderBomVersionStatus @default(DRAFT)
+  revisionType             String
+  revisionReason           String?
+  productionBasisQuantity  Decimal @db.Decimal(38, 12)
+  productionBasisUnit      String
+  b3SnapshotId             String?
+  b3Revision               Int?
+  b4SnapshotId             String?
+  b4Revision               Int?
+  routeReference           String
+  specificationUnchanged   Boolean @default(true)
+  sourceBomVersionId       String?
+  sourceBomVersion         OrderSpecificBomVersion? @relation("BomVersionRevision", fields: [sourceBomVersionId], references: [id], onDelete: Restrict)
+  revisions                OrderSpecificBomVersion[] @relation("BomVersionRevision")
+  estimatedMaterialCost    Decimal @default(0) @db.Decimal(38, 12)
+  currency                 String
+  originalEcsMaterialCost  Decimal @db.Decimal(38, 12)
+  varianceAmount           Decimal @db.Decimal(38, 12)
+  budgetTolerancePercent   Decimal? @db.Decimal(9, 6)
+  technicalReviewerId      String?
+  technicalReviewedAt      DateTime?
+  accountsReviewerId       String?
+  accountsReviewedAt       DateTime?
+  approvedById             String?
+  approvedAt                DateTime?
+  approvalScope             String?
+  trialReleaseAuthorized   Boolean @default(false)
+  bulkReleaseAuthorized    Boolean @default(false)
+  createdById               String
+  createdAt                 DateTime @default(now())
+  items                     OrderSpecificBomMaterial[]
+  batches                   OrderBomConsumptionBatch[]
+  custody                   OrderBomCustodyRecord[]
+  @@unique([erpOrderLineId, version])
+  @@index([erpOrderLineId, status])
+}
+
+model OrderSpecificBomMaterial {
+  id                       String @id @default(uuid())
+  bomVersionId             String
+  bomVersion               OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  ecsVersionId             String
+  ecsArticleId             String
+  ecsCostItemId            String
+  quoteVersionId           String
+  quoteArticleId           String
+  componentRole            String?
+  materialCode             String
+  materialName             String
+  specification            String
+  composition              String?
+  yarnCountPly             String?
+  color                    String?
+  sourceReference          String
+  quantityUnit             String
+  estimatedRatio           Decimal? @db.Decimal(38, 12)
+  netRequirement           Decimal @db.Decimal(38, 12)
+  lossInclusiveRequirement Decimal @db.Decimal(38, 12)
+  processLossPercent       Decimal? @db.Decimal(9, 6)
+  allowanceQuantity        Decimal? @db.Decimal(38, 12)
+  allowanceUnit            String?
+  calculationBasis         String
+  calculationSource        String
+  includedUpstream         Boolean @default(false)
+  frozenEcsUnitRate        Decimal @db.Decimal(38, 12)
+  frozenEcsRateUnit        String
+  frozenEcsCurrency        String
+  budgetedCost             Decimal @db.Decimal(38, 12)
+  estimatedFirstBatchRatio Decimal? @db.Decimal(38, 12)
+  actualFirstBatchRatio    Decimal? @db.Decimal(38, 12)
+  actualConsumedToDate     Decimal @default(0) @db.Decimal(38, 12)
+  revisedTotalRequirement Decimal? @db.Decimal(38, 12)
+  remainingRequirement    Decimal? @db.Decimal(38, 12)
+  openProcurementQuantity Decimal? @db.Decimal(38, 12)
+  forecastQuantity        Decimal? @db.Decimal(38, 12)
+  batches                 OrderBomBatchMaterialConsumption[]
+  @@index([bomVersionId, componentRole])
+  @@index([ecsCostItemId])
+}
+
+model OrderBomConsumptionBatch {
+  id                       String @id @default(uuid())
+  bomVersionId             String
+  bomVersion               OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  batchReference           String
+  controlledLotReference   String
+  greigeQuantity           Decimal @db.Decimal(38, 12)
+  greigeUnit               String
+  actualConsumption        OrderBomBatchMaterialConsumption[]
+  estimatedVsActualSummary String
+  remainingOrderImpact     String
+  financialEffect          String
+  reason                   String
+  recordedById             String
+  recordedAt               DateTime @default(now())
+  @@unique([bomVersionId, batchReference])
+}
+
+model OrderBomBatchMaterialConsumption {
+  id                    String @id @default(uuid())
+  batchId               String
+  batch                 OrderBomConsumptionBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  materialId            String
+  material              OrderSpecificBomMaterial @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  actualConsumed        Decimal @db.Decimal(38, 12)
+  quantityUnit          String
+  actualConsumptionRate Decimal @db.Decimal(38, 12)
+  @@unique([batchId, materialId])
+}
+
+model OrderBomCustodyRecord {
+  id             String @id @default(uuid())
+  bomVersionId   String
+  bomVersion     OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  materialId    String
+  custodyClass   BomInventoryCustodyClass
+  quantity       Decimal @db.Decimal(38, 12)
+  quantityUnit   String
+  sourceRef      String
+  verified       Boolean @default(false)
+  verifiedById   String?
+  verifiedAt     DateTime?
+  createdAt      DateTime @default(now())
+  @@index([bomVersionId, materialId, custodyClass])
 }
 
 model PurchaseOrderRevision {
