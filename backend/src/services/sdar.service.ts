@@ -210,6 +210,7 @@ export async function decideSdar(inquiryId: string, requestId: string, expectedV
 
 export async function reviseSdar(inquiryId: string, requestId: string, expectedVersion: number, reason: string, context: Context) {
   return prisma.$transaction(async (tx) => {
+    await inquiryForWrite(tx, inquiryId, context);
     const request = await tx.sampleDevelopmentRequest.findFirst({ where: { id: requestId, inquiryId }, include: { versions: { where: { version: expectedVersion }, take: 1 } } });
     const version = request?.versions[0];
     if (!request || !version || request.currentVersion !== expectedVersion) throw new ApiError(404, "Current SDAR version not found", "SDAR_VERSION_NOT_FOUND");
@@ -234,6 +235,7 @@ export async function reviseSdar(inquiryId: string, requestId: string, expectedV
 
 export async function transitionSdar(inquiryId: string, requestId: string, expectedVersion: number, status: "ON_HOLD" | "CANCELLED", reason: string, context: Context) {
   return prisma.$transaction(async (tx) => {
+    await inquiryForWrite(tx, inquiryId, context);
     const request = await tx.sampleDevelopmentRequest.findFirst({ where: { id: requestId, inquiryId }, include: { versions: { where: { version: expectedVersion }, take: 1 } } });
     const version = request?.versions[0];
     if (!request || !version || request.currentVersion !== expectedVersion) throw new ApiError(404, "Current SDAR version not found", "SDAR_VERSION_NOT_FOUND");

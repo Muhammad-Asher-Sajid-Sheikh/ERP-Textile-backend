@@ -4,7 +4,7 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { actor } from "../middleware/auth.middleware.js";
 import * as input from "../validators/development-sample.validator.js";
 import * as samples from "../services/development-sample.service.js";
-function context(req: Request) { return { actorId: actor(req).id, requestId: req.correlationId }; }
+function context(req: Request) { const user = actor(req); return { actorId: user.id, role: user.role, requestId: req.correlationId }; }
 
 export const create = asyncHandler(async (req, res) => {
   const params = input.sampleVersionParams.parse(req.params);

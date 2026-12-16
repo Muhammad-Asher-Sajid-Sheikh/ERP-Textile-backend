@@ -3,9 +3,11 @@ import { Prisma } from "../generated/client.js";
 import { prisma } from "../lib/prisma.js";
 import { ApiError } from "../utils/ApiError.js";
 import { auditValues, businessAudit, type BusinessContext } from "./business-audit.service.js";
+import { requireMarketingOwner } from "./workflow-access.service.js";
+import type { Role } from "../generated/client.js";
 import type { CreateSample, MaterialTransaction, RouteStep } from "../validators/development-sample.validator.js";
 
-type Context = BusinessContext;
+type Context = BusinessContext & { role: Role };
 async function findSample(tx: Prisma.TransactionClient, inquiryId: string, sampleId: string) {
   const sample = await tx.developmentSample.findFirst({ where: { id: sampleId, inquiryId }, include: { materialTransactions: { orderBy: { recordedAt: "asc" } } } });
   if (!sample) throw new ApiError(404, "Development sample not found", "DEVELOPMENT_SAMPLE_NOT_FOUND");
@@ -121,6 +123,9 @@ export async function dispatchSample(inquiryId: string, sampleId: string, dispat
 export async function recordCustomerResponse(inquiryId: string, sampleId: string, response: Record<string, unknown>, context: Context) {
   return prisma.$transaction(async (tx) => {
     const sample = await findSample(tx, inquiryId, sampleId);
+    const inquiry = await tx.inquiry.findUnique({ where: { id: inquiryId } });
+    if (!inquiry) throw new ApiError(404, "Inquiry not found", "INQUIRY_NOT_FOUND");
+    requireMarketingOwner(inquiry, { id: context.actorId, role: context.role });
     if (sample.status !== "DISPATCHED") throw new ApiError(409, "Customer response can be recorded only after dispatch", "SAMPLE_RESPONSE_BEFORE_DISPATCH");
     const updated = await tx.developmentSample.update({ where: { id: sample.id }, data: { status: "CUSTOMER_RESPONSE_RECORDED", customerOutcome: { ...response, recordedById: context.actorId } as Prisma.InputJsonValue } });
     await businessAudit(tx, context, "SAMPLE_CUSTOMER_RESPONSE_RECORDED", "DevelopmentSample", sample.id, auditValues(sample), auditValues(updated));
