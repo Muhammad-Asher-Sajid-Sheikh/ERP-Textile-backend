@@ -11,6 +11,7 @@ import managementRoutes from './routes/management.routes.js';
 import ppsRoutes from './routes/pps.routes.js';
 import salesContractRoutes from './routes/sales-contract.routes.js';
 import erpOrderRoutes from './routes/erp-order.routes.js';
+import orderBomRoutes from './routes/order-bom.routes.js';
 
 //import authRoutes from './routes/auth.js';
 import merchandiseRoutes from './routes/merchandiseRoutes/merchandiseRoutes.js';
@@ -44,6 +45,7 @@ app.use('/api/management', managementRoutes);
 app.use('/api/production/pps', ppsRoutes);
 app.use('/api/marketing/sales-contracts', salesContractRoutes);
 app.use('/api/marketing/erp-orders', erpOrderRoutes);
+app.use('/api/production/order-bom', orderBomRoutes);
 
 
 // Merchandiser Routes

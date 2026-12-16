@@ -2024,6 +2024,7 @@ model ErpOrderLine {
 enum OrderBomVersionStatus {
   DRAFT
   PENDING_TECHNICAL_VALIDATION
+  PENDING_MERCHANDISE_SPECIFICATION_CONFIRMATION
   PENDING_FINANCIAL_REVIEW
   PENDING_MANAGEMENT_APPROVAL
   APPROVED
@@ -2068,20 +2069,36 @@ model OrderSpecificBomVersion {
   budgetTolerancePercent   Decimal? @db.Decimal(9, 6)
   technicalReviewerId      String?
   technicalReviewedAt      DateTime?
+  merchandiseConfirmedById String?
+  merchandiseConfirmedAt   DateTime?
   accountsReviewerId       String?
   accountsReviewedAt       DateTime?
   approvedById             String?
   approvedAt                DateTime?
   approvalScope             String?
   trialReleaseAuthorized   Boolean @default(false)
+  trialReleaseRequested    Boolean @default(false)
   bulkReleaseAuthorized    Boolean @default(false)
   createdById               String
   createdAt                 DateTime @default(now())
   items                     OrderSpecificBomMaterial[]
+  routeOperations           OrderBomRouteOperation[]
   batches                   OrderBomConsumptionBatch[]
   custody                   OrderBomCustodyRecord[]
   @@unique([erpOrderLineId, version])
   @@index([erpOrderLineId, status])
+}
+
+model OrderBomRouteOperation {
+  id              String @id @default(uuid())
+  bomVersionId    String
+  bomVersion      OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  sequence        Int
+  stageCode       String
+  operation       String
+  processReference String
+  sourceReference String
+  @@unique([bomVersionId, sequence])
 }
 
 model OrderSpecificBomMaterial {
@@ -2089,11 +2106,18 @@ model OrderSpecificBomMaterial {
   bomVersionId             String
   bomVersion               OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
   ecsVersionId             String
+  ecsVersionNumber         Int
+  ecsRevision              Int
   ecsArticleId             String
   ecsCostItemId            String
   quoteVersionId           String
+  quoteVersionNumber       Int
+  quoteRevision            Int
   quoteArticleId           String
+  frozenQuotationUnitPrice Decimal @db.Decimal(38, 12)
+  frozenQuotationCurrency  String
   componentRole            String?
+  materialCategory         String
   materialCode             String
   materialName             String
   specification            String
@@ -2116,12 +2140,6 @@ model OrderSpecificBomMaterial {
   frozenEcsCurrency        String
   budgetedCost             Decimal @db.Decimal(38, 12)
   estimatedFirstBatchRatio Decimal? @db.Decimal(38, 12)
-  actualFirstBatchRatio    Decimal? @db.Decimal(38, 12)
-  actualConsumedToDate     Decimal @default(0) @db.Decimal(38, 12)
-  revisedTotalRequirement Decimal? @db.Decimal(38, 12)
-  remainingRequirement    Decimal? @db.Decimal(38, 12)
-  openProcurementQuantity Decimal? @db.Decimal(38, 12)
-  forecastQuantity        Decimal? @db.Decimal(38, 12)
   batches                 OrderBomBatchMaterialConsumption[]
   @@index([bomVersionId, componentRole])
   @@index([ecsCostItemId])
@@ -2154,11 +2172,13 @@ model OrderBomBatchMaterialConsumption {
   actualConsumed        Decimal @db.Decimal(38, 12)
   quantityUnit          String
   actualConsumptionRate Decimal @db.Decimal(38, 12)
+  revisedTotalRequirement Decimal @db.Decimal(38, 12)
   @@unique([batchId, materialId])
 }
 
 model OrderBomCustodyRecord {
   id             String @id @default(uuid())
+  snapshotRevision Int @default(1)
   bomVersionId   String
   bomVersion     OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
   materialId    String
@@ -2170,6 +2190,7 @@ model OrderBomCustodyRecord {
   verifiedById   String?
   verifiedAt     DateTime?
   createdAt      DateTime @default(now())
+  @@unique([bomVersionId, snapshotRevision, materialId, custodyClass])
   @@index([bomVersionId, materialId, custodyClass])
 }
 
