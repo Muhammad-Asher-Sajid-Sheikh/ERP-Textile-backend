@@ -191,6 +191,7 @@ model PreProductionSample {
   reasonCategory  ReasonCategory?
   remarks         String?              @db.Text
   retentionRecords PreProductionSampleRetention[]
+  wf14GateB       Wf14GateB[]
 
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
@@ -2018,6 +2019,9 @@ model ErpOrderLine {
   @@unique([erpOrderId, lineNumber])
   @@unique([erpOrderId, purchaseOrderLineId])
   bomVersions                OrderSpecificBomVersion[]
+  wf14GateA                  Wf14GateA[]
+  wf14GateB                  Wf14GateB[]
+  wf14GateC                  Wf14GateC[]
   @@index([inquiryId])
 }
 
@@ -2085,8 +2089,165 @@ model OrderSpecificBomVersion {
   routeOperations           OrderBomRouteOperation[]
   batches                   OrderBomConsumptionBatch[]
   custody                   OrderBomCustodyRecord[]
+  wf14GateA                 Wf14GateA[]
+  wf14GateB                 Wf14GateB[]
+  wf14GateC                 Wf14GateC[]
   @@unique([erpOrderLineId, version])
   @@index([erpOrderLineId, status])
+}
+
+enum Wf14GateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  SUPERSEDED
+  REVIEW_REQUIRED
+}
+
+model Wf14GateA {
+  id                     String @id @default(uuid())
+  erpOrderLineId         String
+  erpOrderLine           ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  bomVersionId           String
+  bomVersion             OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  revision               Int
+  status                 Wf14GateStatus @default(PENDING)
+  lotReference           String
+  stageScope             String[]
+  maximumOutputQuantity  Decimal @db.Decimal(38,12)
+  outputUnit             String
+  maximumMaterialCost    Decimal @db.Decimal(38,12)
+  currency               String
+  validFrom              DateTime
+  expiresAt              DateTime
+  conditions             String[]
+  proposalReason         String
+  proposedById           String
+  approvedById           String?
+  approvedAt             DateTime?
+  decisionReason         String?
+  materialLimits         Wf14GateAMaterialLimit[]
+  activities             Wf14GateAActivity[]
+  gateBs                 Wf14GateB[]
+  createdAt              DateTime @default(now())
+  @@unique([erpOrderLineId, revision])
+  @@index([erpOrderLineId, status, expiresAt])
+}
+
+model Wf14GateAMaterialLimit {
+  id             String @id @default(uuid())
+  gateAId        String
+  gateA          Wf14GateA @relation(fields: [gateAId], references: [id], onDelete: Restrict)
+  bomMaterialId  String
+  maximumQuantity Decimal @db.Decimal(38,12)
+  quantityUnit   String
+  @@unique([gateAId, bomMaterialId])
+}
+
+model Wf14GateAActivity {
+  id                    String @id @default(uuid())
+  gateAId               String
+  gateA                 Wf14GateA @relation(fields: [gateAId], references: [id], onDelete: Restrict)
+  activityType          String
+  stageCode             String
+  materialId            String?
+  quantity              Decimal @db.Decimal(38,12)
+  quantityUnit          String
+  externalTransactionRef String
+  recordedById          String
+  recordedAt            DateTime @default(now())
+  @@index([gateAId, activityType, materialId])
+  @@unique([activityType, externalTransactionRef])
+}
+
+model Wf14GateB {
+  id                    String @id @default(uuid())
+  erpOrderLineId        String
+  erpOrderLine          ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  bomVersionId          String
+  bomVersion            OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  gateAId               String
+  gateA                 Wf14GateA @relation(fields: [gateAId], references: [id], onDelete: Restrict)
+  ppsId                 String
+  pps                   PreProductionSample @relation(fields: [ppsId], references: [id], onDelete: Restrict)
+  status                Wf14GateStatus @default(PENDING)
+  bulkConditionsEvidence String[]
+  physicalManufactureEvidence String[]
+  customerSubmissionRequired Boolean
+  customerDisposition   String
+  customerEvidence      String?
+  customerResponses     Wf14GateBCustomerResponse[]
+  physicalManufactureConfirmed Boolean @default(false)
+  internalQaDisposition String @default("PENDING")
+  qaReviewerId          String?
+  qaReviewedAt          DateTime?
+  retainedSampleLocation String?
+  hardHold              Boolean @default(true)
+  tests                 Wf14GateBTest[]
+  gateCs                Wf14GateC[]
+  createdById           String
+  createdAt             DateTime @default(now())
+  @@index([erpOrderLineId, status])
+}
+
+model Wf14GateBCustomerResponse {
+  id             String @id @default(uuid())
+  gateBId        String
+  gateB          Wf14GateB @relation(fields: [gateBId], references: [id], onDelete: Restrict)
+  disposition    String
+  evidenceReference String
+  responseAt     DateTime
+  recordedById   String
+  recordedAt     DateTime @default(now())
+  @@index([gateBId, recordedAt])
+}
+
+model Wf14GateBTest {
+  id                    String @id @default(uuid())
+  gateBId               String
+  gateB                 Wf14GateB @relation(fields: [gateBId], references: [id], onDelete: Restrict)
+  testCode              String
+  methodReference       String
+  customerLimitReference String?
+  required              Boolean @default(true)
+  critical              Boolean
+  result                String
+  evidenceReference     String
+  recordedById          String
+  recordedAt            DateTime @default(now())
+  @@unique([gateBId, testCode])
+}
+
+model Wf14GateC {
+  id                     String @id @default(uuid())
+  erpOrderLineId         String
+  erpOrderLine           ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  bomVersionId           String
+  bomVersion             OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  gateBId                String
+  gateB                  Wf14GateB @relation(fields: [gateBId], references: [id], onDelete: Restrict)
+  status                 Wf14GateStatus @default(PENDING)
+  lotReference           String
+  stageScope             String[]
+  maximumOutputQuantity  Decimal @db.Decimal(38,12)
+  outputUnit             String
+  expiresAt              DateTime
+  ppcConfirmedById       String?
+  ppcConfirmedAt         DateTime?
+  qaConfirmedById        String?
+  qaConfirmedAt          DateTime?
+  merchandisingConfirmedById String?
+  merchandisingConfirmedAt DateTime?
+  pdScmConfirmedById     String?
+  pdScmConfirmedAt       DateTime?
+  managementApprovedById String?
+  managementApprovedAt  DateTime?
+  decisionReason         String?
+  releaseConditions      String[]
+  createdById            String
+  createdAt              DateTime @default(now())
+  @@index([erpOrderLineId, status, expiresAt])
 }
 
 model OrderBomRouteOperation {
