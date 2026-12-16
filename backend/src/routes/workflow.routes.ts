@@ -6,6 +6,7 @@ import * as feasibility from "../controllers/feasibility.controller.js";
 import * as ecs from "../controllers/ecs.controller.js";
 import * as ecsApproval from "../controllers/ecs-approval.controller.js";
 import * as quotation from "../controllers/quotation.controller.js";
+import * as technicalSpecification from "../controllers/technical-specification.controller.js";
 const router = Router();
 // Per-route guards keep the original WF-01 router's permissions unchanged.
 const read = [
@@ -21,9 +22,13 @@ const reviewRead = [
 const marketing = [checktoken, checkApproved, requireRole("MARKETING")];
 const merchandiser = [checktoken, checkApproved, requireRole("MERCHANDISE")];
 const production = [checktoken, checkApproved, requireRole("PRODUCTION")];
+const technicalSpecRead = [checktoken, checkApproved, requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "PRODUCTION")];
 
 const ecsRead = [checktoken, checkApproved, requireRole("MARKETING", "MANAGEMENT")];
 const quotationRead = [checktoken, checkApproved, requireRole("MARKETING", "MANAGEMENT")];
+router.post("/technical-specification-snapshots", ...production, technicalSpecification.create);
+router.get("/technical-specification-snapshots/:id", ...technicalSpecRead, technicalSpecification.get);
+router.get("/technical-specification-snapshots/subjects/:subjectType/:subjectId", ...technicalSpecRead, technicalSpecification.list);
 router.post("/inquiries/:id/quotations", ...marketing, quotation.create);
 router.get("/inquiries/:id/quotations", ...quotationRead, quotation.list);
 router.get("/inquiries/:id/quotations/:quotationId", ...quotationRead, quotation.get);

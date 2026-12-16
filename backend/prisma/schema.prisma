@@ -1534,3 +1534,180 @@ model EcsCostItem {
   @@index([includedInItemId, ecsArticleId])
   @@index([rateReviewedById])
 }
+
+// WF-08: immutable authorization snapshots are recorded as successive SDAR versions.
+model SampleDevelopmentRequest {
+  id              String @id @default(uuid())
+  requestNumber   String @unique
+  inquiryId       String
+  customerId      String
+  createdById     String
+  currentVersion  Int @default(1)
+  status          String @default("DRAFT")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  versions        SampleDevelopmentRequestVersion[]
+  @@index([inquiryId, createdAt])
+}
+
+model SampleDevelopmentRequestVersion {
+  id                       String @id @default(uuid())
+  requestId                String
+  request                  SampleDevelopmentRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  version                  Int
+  inquiryId                String
+  ecsVersionId             String?
+  quotationVersionId       String?
+  commercialBasis          String
+  sampleType               String
+  purpose                  String
+  productReference         String
+  specificationSnapshotId  String?
+  b3SnapshotId            String?
+  b4SnapshotId            String?
+  b3Snapshot              TechnicalSpecificationSnapshotReference? @relation("SdarB3", fields: [b3SnapshotId], references: [snapshotId], onDelete: Restrict)
+  b4Snapshot              TechnicalSpecificationSnapshotReference? @relation("SdarB4", fields: [b4SnapshotId], references: [snapshotId], onDelete: Restrict)
+  designVersion            String?
+  quantity                 Decimal @db.Decimal(38, 12)
+  quantityUnit             String
+  requiredDate             DateTime?
+  dispatchDestination      String?
+  costCurrency             String?
+  expectedMaterialCost     Decimal? @db.Decimal(38, 12)
+  expectedServiceCost      Decimal? @db.Decimal(38, 12)
+  expectedCourierCost      Decimal? @db.Decimal(38, 12)
+  expectedOtherCost        Decimal? @db.Decimal(38, 12)
+  costCeiling              Decimal? @db.Decimal(38, 12)
+  payer                    String?
+  riskAssessment           String?
+  managementDecision      String?
+  managementDecisionById  String?
+  managementDecisionAt    DateTime?
+  productionInputs         Json?
+  customerRequirements    Json?
+  dispatchControls        Json?
+  status                   String @default("DRAFT")
+  createdById              String
+  createdAt                DateTime @default(now())
+  @@unique([requestId, version])
+  @@index([inquiryId, status])
+  @@index([ecsVersionId])
+  @@index([quotationVersionId])
+}
+
+// WF-09: sample records remain separate from mandatory PPS/order release controls.
+model DevelopmentSample {
+  id                String @id @default(uuid())
+  sampleNumber      String @unique
+  inquiryId         String
+  sdarVersionId     String
+  sampleType        String
+  sampleRevision    Int @default(1)
+  physicalSampleId  String?
+  specificationId   String?
+  b3SnapshotId      String?
+  b4SnapshotId      String?
+  b3Snapshot        TechnicalSpecificationSnapshotReference? @relation("SampleB3", fields: [b3SnapshotId], references: [snapshotId], onDelete: Restrict)
+  b4Snapshot        TechnicalSpecificationSnapshotReference? @relation("SampleB4", fields: [b4SnapshotId], references: [snapshotId], onDelete: Restrict)
+  status            String @default("PLANNED")
+  startedAt         DateTime?
+  completedAt       DateTime?
+  productionData    Json?
+  materialLedger    Json?
+  initialCostReview Json?
+  finalCostReview   Json?
+  validation        Json?
+  counterSample     Json?
+  qaApprovalById    String?
+  qaApprovedAt      DateTime?
+  dispatchData      Json?
+  customerOutcome   Json?
+  createdById       String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  @@index([inquiryId, status])
+  @@index([sdarVersionId])
+  @@unique([sampleNumber, sampleRevision])
+}
+
+// WF-10: PO header versions preserve received documents and commercial state.
+model PurchaseOrder {
+  id                 String @id @default(uuid())
+  customerId         String
+  buyerLegalEntity   String?
+  poNumber           String
+  currentRevision    Int @default(1)
+  status             String @default("RECEIVED")
+  registeredById     String
+  registeredAt       DateTime @default(now())
+  revisions          PurchaseOrderRevision[]
+  @@unique([customerId, poNumber])
+  @@index([status, registeredAt])
+}
+
+model PurchaseOrderRevision {
+  id                String @id @default(uuid())
+  purchaseOrderId   String
+  purchaseOrder     PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  revision          Int
+  poDate            DateTime?
+  receivedAt        DateTime @default(now())
+  sourceChannel     String
+  originalDocument  String?
+  attachmentRef     String?
+  status            String @default("RECEIVED")
+  verification      Json?
+  discrepancies     Json?
+  managementDecision Json?
+  supersededAt      DateTime?
+  createdById       String
+  lines             PurchaseOrderLine[]
+  @@unique([purchaseOrderId, revision])
+  @@index([status, receivedAt])
+}
+
+model PurchaseOrderLine {
+  id                      String @id @default(uuid())
+  poRevisionId            String
+  poRevision              PurchaseOrderRevision @relation(fields: [poRevisionId], references: [id], onDelete: Restrict)
+  lineNumber              String
+  inquiryId               String
+  ecsVersionId            String?
+  quotationVersionId      String?
+  sdarVersionId           String?
+  skuReference            String?
+  specificationSnapshotId String?
+  b3SnapshotId            String?
+  b4SnapshotId            String?
+  b3Snapshot              TechnicalSpecificationSnapshotReference? @relation("PoLineB3", fields: [b3SnapshotId], references: [snapshotId], onDelete: Restrict)
+  b4Snapshot              TechnicalSpecificationSnapshotReference? @relation("PoLineB4", fields: [b4SnapshotId], references: [snapshotId], onDelete: Restrict)
+  quantity                Decimal @db.Decimal(38, 12)
+  quantityUnit            String
+  unitPrice               Decimal? @db.Decimal(38, 12)
+  currency                String?
+  verification            Json?
+  @@unique([poRevisionId, lineNumber])
+  @@index([inquiryId])
+}
+
+// PostgreSQL registry keeps MongoDB technical snapshots addressable and auditable.
+model TechnicalSpecificationSnapshotReference {
+  id          String   @id @default(uuid())
+  snapshotId  String   @unique
+  subjectType String
+  subjectId   String
+  specClass   String
+  revision    Int
+  productFamily String?
+  createdById String
+  createdAt   DateTime @default(now())
+  sdarB3      SampleDevelopmentRequestVersion[] @relation("SdarB3")
+  sdarB4      SampleDevelopmentRequestVersion[] @relation("SdarB4")
+  sampleB3    DevelopmentSample[] @relation("SampleB3")
+  sampleB4    DevelopmentSample[] @relation("SampleB4")
+  poLineB3    PurchaseOrderLine[] @relation("PoLineB3")
+  poLineB4    PurchaseOrderLine[] @relation("PoLineB4")
+
+  @@unique([subjectType, subjectId, specClass, revision])
+  @@index([subjectType, subjectId])
+}
