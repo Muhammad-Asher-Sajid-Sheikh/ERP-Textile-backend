@@ -43,7 +43,7 @@ export const createSdarInput = z.strictObject({
   b3SnapshotId: uuid.nullable().optional(),
   b4SnapshotId: uuid.nullable().optional(),
   designVersion: z.string().trim().max(120).nullable().optional(),
-  quantity: decimal,
+  quantity: decimal.refine((v) => Number(v) > 0, "Quantity must be positive"),
   quantityUnit: text.max(60),
   requiredDate: z.iso.datetime({ offset: true }).transform((v) => new Date(v)).nullable().optional(),
   dispatchDestination: z.string().trim().max(500).nullable().optional(),

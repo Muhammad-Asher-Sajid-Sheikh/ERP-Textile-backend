@@ -74,8 +74,9 @@ export async function recordCostReview(inquiryId: string, sampleId: string, phas
     if (phase === "INITIAL" && !["PLANNED", "IN_PROGRESS"].includes(sample.status)) throw new ApiError(409, "Initial cost review must precede sample completion", "INITIAL_SAMPLE_COST_REVIEW_LATE");
     if (phase === "FINAL" && sample.status !== "COMPLETED") throw new ApiError(409, "Final commercial cost confirmation requires completed sample production", "FINAL_SAMPLE_COST_REVIEW_EARLY");
     const key = phase === "INITIAL" ? "initialCostReview" : "finalCostReview";
+    if (sample[key] !== null) throw new ApiError(409, `${phase} cost review is already recorded and cannot be overwritten`, "SAMPLE_COST_REVIEW_IMMUTABLE");
     const updated = await tx.developmentSample.update({ where: { id: sample.id }, data: { [key]: review as Prisma.InputJsonValue } });
-    await businessAudit(tx, context, `SAMPLE_${phase}_COST_REVIEW_RECORDED`, "DevelopmentSample", sample.id, undefined, auditValues(review));
+    await businessAudit(tx, context, `SAMPLE_${phase}_COST_REVIEW_RECORDED`, "DevelopmentSample", sample.id, auditValues(sample[key]), auditValues(review));
     return updated;
   });
 }
@@ -94,6 +95,7 @@ export async function retainCounterSample(inquiryId: string, sampleId: string, r
   return prisma.$transaction(async (tx) => {
     const sample = await findSample(tx, inquiryId, sampleId);
     if (sample.status !== "INTERNALLY_VALIDATED" || sample.validation === null || (sample.validation as { outcome?: string }).outcome !== "PASS") throw new ApiError(409, "Counter-sample retention requires a passed internal validation", "COUNTER_SAMPLE_VALIDATION_REQUIRED");
+    if (sample.counterSample !== null) throw new ApiError(409, "Counter-sample retention is immutable once recorded", "COUNTER_SAMPLE_ALREADY_RETAINED");
     const updated = await tx.developmentSample.update({ where: { id: sample.id }, data: { counterSample: { ...record, recordedById: context.actorId, recordedAt: new Date() } as Prisma.InputJsonValue } });
     await businessAudit(tx, context, "COUNTER_SAMPLE_RETAINED", "DevelopmentSample", sample.id, undefined, auditValues(updated.counterSample));
     return updated;
