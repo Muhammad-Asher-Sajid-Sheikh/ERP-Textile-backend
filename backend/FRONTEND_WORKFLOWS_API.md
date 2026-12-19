@@ -285,7 +285,7 @@ Request body names above refer to Zod schemas parsed by the controllers; send th
 - WF-11–14 schemas: `backend/src/validators/sales-contract.validator.ts`, `backend/src/validators/erp-order.validator.ts`, `backend/src/validators/order-bom.validator.ts`, `backend/src/validators/wf14.validator.ts`, `backend/src/validators/pps.validator.ts`.
 - Existing auth/customer/WF-01 background: [API_REFERENCE.md](./API_REFERENCE.md), [FRONTEND_INTEGRATION.md](./FRONTEND_INTEGRATION.md), and [POSTMAN_VERIFICATION.md](./POSTMAN_VERIFICATION.md).
 
-The declared business-flow numbers for WF-09/WF-10 and WF-05/WF-06 are grouped where the code implements the concern together. Validate naming against the approved process document before showing workflow numbers as customer-facing labels.
+WF-05/WF-06 are presented together where ECS costing and its separate approval are implemented through linked route groups. WF-08 through WF-14 retain the numbering and ownership in the controlled requirement document.
 
 ## Management and Marketing requirement audit (BBTI Controlled Release V1.1)
 
