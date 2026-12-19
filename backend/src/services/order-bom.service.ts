@@ -37,6 +37,7 @@ export async function createVersion(lineId: string, body: Create, context: Conte
     if (basisChanged !== (body.revisionType === "PRODUCTION_BASIS")) throw new ApiError(422, "A production-basis change must be explicit and classified as a production-basis revision; other revisions must preserve it", "WF13_PRODUCTION_BASIS_REVISION_REQUIRED");
     const b3SnapshotId = body.b3SnapshotId !== undefined ? body.b3SnapshotId : (previous?.b3SnapshotId ?? line.b3SnapshotId);
     const b4SnapshotId = body.b4SnapshotId !== undefined ? body.b4SnapshotId : (previous?.b4SnapshotId ?? line.b4SnapshotId);
+    if (!b3SnapshotId || !b4SnapshotId) throw new ApiError(409, "Both approved B3 common and B4 product-family snapshots are required for an order BOM", "WF13_SPEC_SNAPSHOTS_REQUIRED");
     const specsChanged = b3SnapshotId !== (previous?.b3SnapshotId ?? line.b3SnapshotId) || b4SnapshotId !== (previous?.b4SnapshotId ?? line.b4SnapshotId);
     if (specsChanged !== (body.revisionType === "SPECIFICATION")) throw new ApiError(422, "Changed B3/B4 technical baseline must be an explicit specification revision; other revisions must preserve exact snapshot references", "WF13_SPECIFICATION_REVISION_REQUIRED");
     if (specsChanged && body.specificationUnchanged) throw new ApiError(422, "A changed B3/B4 snapshot cannot be declared technically unchanged", "WF13_SPECIFICATION_CHANGE_MISDECLARED");
@@ -55,6 +56,12 @@ export async function createVersion(lineId: string, body: Create, context: Conte
     const ecsArticle = ecs.articles.find((a) => a.articleCode === line.skuReference);
     const quoteArticle = quote.articles.find((a) => a.ecsArticleId === ecsArticle?.id);
     if (!ecsArticle || !quoteArticle) throw new ApiError(409, "Order SKU must map to an article on the exact ECS/quotation baseline", "WF13_ARTICLE_PROVENANCE_INVALID");
+    const latestFeasibility = await tx.feasibilityAssessment.findFirst({ where: { inquiryId: line.inquiryId, submittedAt: { not: null } }, orderBy: { version: "desc" }, select: { id: true } });
+    const latestBaseline = await tx.requirementBaselineVersion.findFirst({ where: { inquiryId: line.inquiryId, frozenAt: { not: null } }, orderBy: { version: "desc" }, select: { id: true } });
+    if (latestFeasibility?.id !== ecs.feasibilityId || latestBaseline?.id !== ecs.baselineVersionId) throw new ApiError(409, "BOM requires the current WF-04 feasibility and frozen technical baseline; revise/revalidate ECS first", "WF13_STALE_TECHNICAL_BASELINE");
+    const snapshot = ecsArticle.engineeringSnapshot as { processes?: Array<{ id: string; sequence: number; operation: string; costingScope?: string; sourceReference?: string }> };
+    const expectedRoute = snapshot.processes ?? [];
+    if (expectedRoute.length !== body.routeOperations.length || expectedRoute.some((step, index) => step.sequence !== body.routeOperations[index]?.sequence || step.operation.trim().toLowerCase() !== body.routeOperations[index]?.operation.trim().toLowerCase() || step.id !== body.routeOperations[index]?.processReference)) throw new ApiError(409, "BOM route operations must match the current approved ECS/feasibility route and process references in order", "WF13_ROUTE_BASELINE_MISMATCH");
     const currency = ecs.costingCurrency;
     const originalCost = calculateOriginalEcsMaterialCost(ecsArticle.costItems, currency);
     const bomItems: Prisma.OrderSpecificBomMaterialCreateWithoutBomVersionInput[] = [];
@@ -67,17 +74,26 @@ export async function createVersion(lineId: string, body: Create, context: Conte
       if (cost.componentRole && row.componentRole && cost.componentRole !== row.componentRole) throw new ApiError(422, "BOM component role differs from the approved ECS technical baseline", "WF13_COMPONENT_ROLE_MISMATCH");
       if (row.includedUpstream && (!row.calculationSource || !row.calculationBasis)) throw new ApiError(422, "Upstream-included adjustments require explicit source and calculation basis", "WF13_UPSTREAM_ALLOWANCE_REFERENCE_REQUIRED");
       if (row.lossInclusiveRequirement && moneyDecimal(row.lossInclusiveRequirement).lessThan(row.netRequirement)) throw new ApiError(422, "Loss-inclusive quantity cannot be below net requirement", "WF13_LOSS_QUANTITY_INVALID");
+      if (row.processLossPercent !== undefined || row.allowanceQuantity !== undefined) {
+        const specification = cost.materialSpecification as { lossAdjustments?: Array<{ classification?: string; rate?: unknown; quantity?: unknown; verificationStatus?: string; sourceReference?: string }> } | null;
+        const lossRows = specification?.lossAdjustments ?? [];
+        const verified = lossRows.some((loss) => loss.classification === "PHYSICAL_LOSS" && loss.verificationStatus === "PD_PPC_VERIFIED" && loss.sourceReference && (row.processLossPercent === undefined || String(loss.rate) === String(row.processLossPercent)) && (row.allowanceQuantity === undefined || String(loss.quantity) === String(row.allowanceQuantity)));
+        if (!verified) throw new ApiError(422, "BOM physical losses/allowances require a matching PD-PPC-verified WF-04 source; commercial costing provisions are not physical loss", "WF13_UNVERIFIED_PHYSICAL_LOSS");
+      }
       const required = moneyDecimal(row.lossInclusiveRequirement);
       const costTotal = required.mul(cost.unitRate);
       estimatedCost = estimatedCost.plus(costTotal);
       bomItems.push({ ecsVersionId: ecs.id, ecsVersionNumber: ecs.version, ecsRevision: ecs.revision, ecsArticleId: ecsArticle.id, ecsCostItemId: cost.id, quoteVersionId: quote.id, quoteVersionNumber: quote.version, quoteRevision: quote.revision, quoteArticleId: pricedArticle.id, frozenQuotationUnitPrice: pricedArticle.unitPrice, frozenQuotationCurrency: pricedArticle.currency, componentRole: row.componentRole ?? cost.componentRole, materialCategory: cost.category, materialCode: row.materialCode, materialName: row.materialName, specification: row.specification, composition: row.composition, yarnCountPly: row.yarnCountPly, color: row.color, sourceReference: row.sourceReference, quantityUnit: row.quantityUnit, estimatedRatio: row.estimatedRatio ? moneyDecimal(row.estimatedRatio) : undefined, netRequirement: moneyDecimal(row.netRequirement), lossInclusiveRequirement: required, processLossPercent: row.processLossPercent ? moneyDecimal(row.processLossPercent) : undefined, allowanceQuantity: row.allowanceQuantity ? moneyDecimal(row.allowanceQuantity) : undefined, allowanceUnit: row.allowanceUnit, calculationBasis: row.calculationBasis, calculationSource: row.calculationSource, includedUpstream: row.includedUpstream, frozenEcsUnitRate: cost.unitRate, frozenEcsRateUnit: cost.rateUnit, frozenEcsCurrency: currency, budgetedCost: costTotal });
     }
+    const requiredMaterialIds = ecsArticle.costItems.filter((item) => ["YARN", "FABRIC", "TRIM_ACCESSORY", "PACKING"].includes(item.category) && item.applicability === "CHARGE").map((item) => item.id).sort();
+    const submittedMaterialIds = body.items.map((item) => item.ecsCostItemId).sort();
+    if (requiredMaterialIds.length !== submittedMaterialIds.length || requiredMaterialIds.some((id, index) => id !== submittedMaterialIds[index])) throw new ApiError(422, "BOM must contain every applicable charged ECS technical material line exactly once", "WF13_MATERIAL_SCOPE_INCOMPLETE");
     const variance = estimatedCost.minus(originalCost);
     if (previous && previous.status !== "APPROVED" && previous.status !== "SUPERSEDED") throw new ApiError(409, "Only an approved BOM may be revised", "WF13_PRIOR_BOM_NOT_APPROVED");
     const b3Revision = b3SnapshotId ? (await tx.technicalSpecificationSnapshotReference.findUniqueOrThrow({ where: { snapshotId: b3SnapshotId }, select: { revision: true } })).revision : null;
     const b4Revision = b4SnapshotId ? (await tx.technicalSpecificationSnapshotReference.findUniqueOrThrow({ where: { snapshotId: b4SnapshotId }, select: { revision: true } })).revision : null;
     const version = await tx.orderSpecificBomVersion.create({ data: { erpOrderLineId: lineId, version: (previous?.version ?? 0) + 1, revisionType: body.revisionType, revisionReason: body.revisionReason, productionBasisQuantity, productionBasisUnit, b3SnapshotId, b3Revision, b4SnapshotId, b4Revision, routeReference: body.routeReference, specificationUnchanged: body.specificationUnchanged, sourceBomVersionId: previous?.id, estimatedMaterialCost: estimatedCost, currency, originalEcsMaterialCost: originalCost, varianceAmount: variance, status: "PENDING_TECHNICAL_VALIDATION", trialReleaseAuthorized: false, trialReleaseRequested: body.trialReleaseRequested, bulkReleaseAuthorized: false, createdById: context.actorId, items: { create: bomItems }, routeOperations: { create: body.routeOperations } }, include: materialInclude });
-    if (previous) { const updated = await tx.orderSpecificBomVersion.update({ where: { id: previous.id }, data: { status: "SUPERSEDED" } }); await businessAudit(tx, context, "WF13_BOM_VERSION_SUPERSEDED", "OrderSpecificBomVersion", previous.id, auditValues(previous), auditValues(updated), body.revisionReason); }
+    // Approved records remain immutable; the new version links through sourceBomVersionId.
     await businessAudit(tx, context, "WF13_BOM_VERSION_CREATED", "OrderSpecificBomVersion", version.id, undefined, auditValues(version), body.revisionReason);
     return version;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
@@ -112,10 +128,7 @@ export async function financialReview(id: string, expectedVersion: number, reaso
     const bom = await tx.orderSpecificBomVersion.findUnique({ where: { id }, include: materialInclude });
     if (!bom || bom.status !== "PENDING_FINANCIAL_REVIEW") throw new ApiError(409, "BOM is not awaiting financial review", "WF13_STATUS_TRANSITION_INVALID"); assertVersion(bom, expectedVersion);
     if (bom.createdById === context.actorId || bom.technicalReviewerId === context.actorId || bom.merchandiseConfirmedById === context.actorId) throw new ApiError(403, "Financial review requires independent maker-checker review", "WF13_MAKER_CHECKER_REQUIRED");
-    const exceedsBudget = bom.estimatedMaterialCost.greaterThan(bom.originalEcsMaterialCost);
-    const toleranceExceeded = bom.budgetTolerancePercent === null ? !bom.varianceAmount.isZero() : bom.varianceAmount.abs().greaterThan(bom.originalEcsMaterialCost.mul(bom.budgetTolerancePercent).div(100));
-    const needsManagement = exceedsBudget || toleranceExceeded || !bom.specificationUnchanged || bom.trialReleaseRequested || ["PRODUCTION_BASIS", "SPECIFICATION", "PROFITABILITY"].includes(bom.revisionType);
-    const updated = await tx.orderSpecificBomVersion.update({ where: { id }, data: { status: needsManagement ? "PENDING_MANAGEMENT_APPROVAL" : "APPROVED", accountsReviewerId: context.actorId, accountsReviewedAt: new Date(), ...(!needsManagement ? { approvalScope: "ORDER_BASIS", approvedAt: new Date(), approvedById: context.actorId } : {}) }, include: materialInclude });
+    const updated = await tx.orderSpecificBomVersion.update({ where: { id }, data: { status: "PENDING_MANAGEMENT_APPROVAL", accountsReviewerId: context.actorId, accountsReviewedAt: new Date() }, include: materialInclude });
     await businessAudit(tx, context, "WF13_FINANCIAL_REVIEWED", "OrderSpecificBomVersion", id, auditValues(bom), auditValues(updated), reason); return updated;
   });
 }
@@ -138,6 +151,8 @@ export async function recordFirstBatch(id: string, body: z.infer<typeof batchInp
   return prisma.$transaction(async (tx) => {
     const bom = await tx.orderSpecificBomVersion.findUnique({ where: { id }, include: materialInclude });
     if (!bom || bom.status !== "APPROVED" || !bom.trialReleaseAuthorized) throw new ApiError(409, "Approved, scoped WF-13 trial is required before recording first-batch consumption", "WF13_TRIAL_NOT_AUTHORIZED");
+    const gateA = await tx.wf14GateA.findFirst({ where: { bomVersionId: id, status: "APPROVED", expiresAt: { gt: new Date() } }, orderBy: { revision: "desc" } });
+    if (!gateA || body.greigeUnit !== gateA.outputUnit || moneyDecimal(body.greigeQuantity).greaterThan(gateA.maximumOutputQuantity)) throw new ApiError(409, "First-batch actuals must remain within an active Management-authorized WF-14 Gate A trial scope", "WF13_GATE_A_SCOPE_REQUIRED");
     const byId = new Map(bom.items.map((item) => [item.id, item]));
     if (body.rows.some((row) => !byId.has(row.materialId) || byId.get(row.materialId)!.materialCategory !== "YARN")) throw new ApiError(422, "Controlled greige-batch consumption must identify yarn-role BOM lines only", "WF13_BATCH_LEDGER_INVALID");
     const greigeQuantity = moneyDecimal(body.greigeQuantity);

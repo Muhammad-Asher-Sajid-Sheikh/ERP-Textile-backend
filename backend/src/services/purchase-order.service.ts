@@ -7,7 +7,8 @@ import { requireMarketingOwner } from "./workflow-access.service.js";
 import { prepareEvidence } from "./evidence.service.js";
 import type { Amendment, RegisterPo, VerifyPo } from "../validators/purchase-order.validator.js";
 
-type Context = BusinessContext & { role: Role };
+type Context = BusinessContext & { role: Role; department?: string | null };
+function denyPdsCmCustomerPo(context: Context) { if (context.department?.trim().toUpperCase() === "PD-SCM") throw new ApiError(403, "PD-SCM vendor procurement must not expose customer PO pricing or buyer terms", "PDSCM_CUSTOMER_PO_RESTRICTED"); }
 const includeRevision = { lines: { include: { inquiry: { select: { irn: true, createdById: true } }, b3Snapshot: true, b4Snapshot: true, developmentSample: true }, orderBy: { lineNumber: "asc" } }, verifications: { orderBy: { area: "asc" } }, discrepancies: { orderBy: { createdAt: "asc" } } } satisfies Prisma.PurchaseOrderRevisionInclude;
 
 async function validateLines(tx: Prisma.TransactionClient, customerId: string, lines: RegisterPo["lines"], context: Context) {
@@ -85,6 +86,7 @@ export async function registerPo(input: RegisterPo, context: Context) {
   }
 }
 export async function listPos(page: { page: number; pageSize: number }, context: Context, status?: string) {
+  denyPdsCmCustomerPo(context);
   const where = {
     ...(status ? { status } : {}),
     ...(context.role === "MARKETING" ? { revisions: { some: { lines: { every: { inquiry: { createdById: context.actorId } } } } } } : {}),
@@ -96,6 +98,7 @@ export async function listPos(page: { page: number; pageSize: number }, context:
   return { data, meta: { page: page.page, pageSize: page.pageSize, total, totalPages: Math.ceil(total / page.pageSize) } };
 }
 export async function getPo(poId: string, context: Context) {
+  denyPdsCmCustomerPo(context);
   const po = await prisma.purchaseOrder.findUnique({ where: { id: poId }, include: { revisions: { orderBy: { revision: "desc" }, include: includeRevision } } });
   if (!po) throw new ApiError(404, "Purchase order not found", "PO_NOT_FOUND");
   if (context.role === "MARKETING" && po.revisions.some((revision) => revision.lines.some((line) => line.inquiry.createdById !== context.actorId))) throw new ApiError(403, "PO contains an inquiry not owned by this Marketing user", "WORKFLOW_OWNER_REQUIRED");

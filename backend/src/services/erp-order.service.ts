@@ -6,7 +6,8 @@ import { auditValues, businessAudit, type BusinessContext } from "./business-aud
 import { requireMarketingOwner } from "./workflow-access.service.js";
 import type { createOrderInput, sequenceInput } from "../validators/erp-order.validator.js";
 
-type Context = BusinessContext & { role: Role };
+type Context = BusinessContext & { role: Role; department?: string | null };
+function denyPdsCmCustomerCommercial(context: Context) { if (context.department?.trim().toUpperCase() === "PD-SCM") throw new ApiError(403, "PD-SCM cannot access customer selling prices or profitability data", "PDSCM_CUSTOMER_COMMERCIAL_RESTRICTED"); }
 type Draft = z.infer<typeof createOrderInput>;
 type SequenceInput = z.infer<typeof sequenceInput>;
 const includeOrder = { lines: { include: { purchaseOrderLine: { include: { inquiry: { select: { createdById: true } } } } }, orderBy: { lineNumber: "asc" } }, purchaseOrder: { select: { poNumber: true } }, salesContract: { select: { id: true } } } satisfies Prisma.ErpOrderInclude;
@@ -162,11 +163,13 @@ export async function configureBbtIcnSequence(input: SequenceInput, context: Con
 }
 
 export async function listOrders(context: Context) {
+  denyPdsCmCustomerCommercial(context);
   const values = await prisma.erpOrder.findMany({ include: includeOrder, orderBy: { createdAt: "desc" } });
   if (context.role !== "MARKETING") return values;
   return values.filter((order) => order.lines.length > 0 && order.lines.every((line) => line.purchaseOrderLine.inquiry.createdById === context.actorId));
 }
 export async function getOrder(orderId: string, context: Context) {
+  denyPdsCmCustomerCommercial(context);
   const order = await prisma.erpOrder.findUnique({ where: { id: orderId }, include: includeOrder });
   if (!order || (context.role === "MARKETING" && (!order.lines.length || order.lines.some((line) => line.purchaseOrderLine.inquiry.createdById !== context.actorId)))) throw new ApiError(404, "ERP order not found", "WF12_ORDER_NOT_FOUND");
   return order;

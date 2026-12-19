@@ -4,7 +4,7 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import * as input from "../validators/sales-contract.validator.js";
 import * as contracts from "../services/sales-contract.service.js";
-function context(req: Request) { const user = actor(req); return { actorId: user.id, role: user.role, requestId: req.correlationId }; }
+function context(req: Request) { const user = actor(req); return { actorId: user.id, role: user.role, department: user.department, requestId: req.correlationId }; }
 export const create = asyncHandler(async (req, res) => { const { poId } = input.poParams.parse(req.params); res.status(201).json(new ApiResponse(201, await contracts.createContract(poId, input.createInput.parse(req.body), context(req)), "Sales Contract generated from verified PO")); });
 export const list = asyncHandler(async (req, res) => res.json(new ApiResponse(200, await contracts.listContracts(context(req)), "Sales Contracts retrieved")));
 export const get = asyncHandler(async (req, res) => { const { contractId } = input.contractParams.parse(req.params); res.json(new ApiResponse(200, await contracts.getContract(contractId, context(req)), "Sales Contract retrieved")); });

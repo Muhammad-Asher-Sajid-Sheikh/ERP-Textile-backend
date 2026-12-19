@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { checktoken } from "../middleware/auth.middleware.js";
-import { checkApproved, requireRole } from "../middleware/rbac.middleware.js";
+import { checkApproved, excludeDepartment, requireRole } from "../middleware/rbac.middleware.js";
 import * as sc from "../controllers/sales-contract.controller.js";
 const router = Router();
 router.use(checktoken, checkApproved);
-router.get("/", requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "ACCOUNTS"), sc.list);
-router.get("/:contractId", requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "ACCOUNTS"), sc.get);
+router.get("/", requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "ACCOUNTS"), excludeDepartment("PD-SCM"), sc.list);
+router.get("/:contractId", requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "ACCOUNTS"), excludeDepartment("PD-SCM"), sc.get);
 router.post("/purchase-orders/:poId", requireRole("MARKETING"), sc.create);
 router.post("/:contractId/revisions", requireRole("MARKETING"), sc.revise);
 router.post("/:contractId/issue", requireRole("MARKETING"), sc.issue);

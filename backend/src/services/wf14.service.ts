@@ -27,7 +27,7 @@ export async function proposeGateA(lineId: string, body: z.infer<typeof createGa
   });
 }
 
-export async function decideGateA(id: string, reason: string, context: Context) {
+export async function decideGateA(id: string, reason: string, context: Context, disposition: "APPROVED" | "REJECTED" = "APPROVED") {
   requireRole(context, "MANAGEMENT");
   return prisma.$transaction(async (tx) => {
     const gate = await tx.wf14GateA.findUnique({ where: { id }, include: { bomVersion: true } });
@@ -35,8 +35,9 @@ export async function decideGateA(id: string, reason: string, context: Context) 
     if (gate.proposedById === context.actorId) throw new ApiError(403, "Gate A management approval requires maker-checker separation", "WF14_MAKER_CHECKER_REQUIRED");
     const otherActive = await tx.wf14GateA.findFirst({ where: { erpOrderLineId: gate.erpOrderLineId, status: "APPROVED", expiresAt: { gt: new Date() } } });
     if (otherActive) throw new ApiError(409, "An unexpired Gate A ceiling already governs this order line; wait for expiry or revoke it through the controlled authority flow", "WF14_GATE_A_SCOPE_ALREADY_ACTIVE");
-    const updated = await tx.wf14GateA.update({ where: { id }, data: { status: "APPROVED", approvedById: context.actorId, approvedAt: new Date(), decisionReason: reason } });
-    await businessAudit(tx, context, "WF14_GATE_A_APPROVED", "Wf14GateA", id, auditValues(gate), auditValues(updated), reason); return updated;
+    const decidedAt = new Date();
+    const updated = await tx.wf14GateA.update({ where: { id }, data: { status: disposition, approvedById: disposition === "APPROVED" ? context.actorId : null, approvedAt: disposition === "APPROVED" ? decidedAt : null, managementDecidedById: context.actorId, managementDecidedAt: decidedAt, decisionReason: reason } });
+    await businessAudit(tx, context, `WF14_GATE_A_${disposition}`, "Wf14GateA", id, auditValues(gate), auditValues(updated), reason); return updated;
   });
 }
 
@@ -66,7 +67,7 @@ export async function createGateB(lineId: string, body: z.infer<typeof createGat
     const gateA = await tx.wf14GateA.findUnique({ where: { id: body.gateAId } });
     const bom = await tx.orderSpecificBomVersion.findUnique({ where: { id: body.bomVersionId }, include: { routeOperations: true } });
     const pps = await tx.preProductionSample.findUnique({ where: { id: body.ppsId }, include: { retentionRecords: { where: { isActive: true } } } });
-    if (!line || !gateA || gateA.erpOrderLineId !== lineId || gateA.bomVersionId !== body.bomVersionId || gateA.status !== "APPROVED" || gateA.expiresAt <= new Date() || !bom || bom.erpOrderLineId !== lineId || bom.status !== "APPROVED" || !pps || pps.icnNo !== line.erpOrder.icn || pps.sampleType !== "PPS" || !pps.retentionRecords.some((record) => record.rackLocation === body.retainedSampleLocation) || !body.physicalManufactureEvidence.length || !body.bulkConditionsEvidence.length) throw new ApiError(409, "Gate B requires active Gate A, approved BOM, exact retained PPS, and physically manufactured order PPS under recorded bulk conditions", "WF14_GATE_B_PREREQUISITE_FAILED");
+    if (!line || !gateA || gateA.erpOrderLineId !== lineId || gateA.bomVersionId !== body.bomVersionId || gateA.status !== "APPROVED" || gateA.expiresAt <= new Date() || !bom || bom.erpOrderLineId !== lineId || bom.status !== "APPROVED" || !pps || pps.icnNo !== line.erpOrder.icn || pps.sampleType !== "PPS" || pps.qcStatus !== "PASSED" || !pps.retentionRecords.some((record) => record.rackLocation === body.retainedSampleLocation) || !body.physicalManufactureEvidence.length || !body.bulkConditionsEvidence.length) throw new ApiError(409, "Gate B requires active Gate A, approved BOM, PPS with passed internal QC and retained sample, and physical manufacture evidence under recorded bulk conditions", "WF14_GATE_B_PREREQUISITE_FAILED");
     if (body.customerSubmissionRequired && !["SUBMITTED", "APPROVED", "APPROVED_WITH_CONDITIONS"].includes(body.customerDisposition)) throw new ApiError(422, "Customer submission route must be recorded separately when required", "WF14_CUSTOMER_SAMPLE_DISPOSITION_REQUIRED");
     if (["NOT_REQUIRED", "WAIVED"].includes(body.customerDisposition) && !body.customerEvidence) throw new ApiError(422, "Customer submission exemption requires evidence and never waives manufacture or QA", "WF14_CUSTOMER_WAIVER_EVIDENCE_REQUIRED");
     const gate = await tx.wf14GateB.create({ data: { erpOrderLineId: lineId, bomVersionId: bom.id, gateAId: gateA.id, ppsId: pps.id, bulkConditionsEvidence: body.bulkConditionsEvidence, physicalManufactureEvidence: body.physicalManufactureEvidence, physicalManufactureConfirmed: true, customerSubmissionRequired: body.customerSubmissionRequired, customerDisposition: body.customerDisposition, customerEvidence: body.customerEvidence, retainedSampleLocation: body.retainedSampleLocation, hardHold: true, createdById: context.actorId } });
@@ -99,7 +100,7 @@ export async function createGateC(lineId: string, body: z.infer<typeof createGat
     const latest = await tx.orderSpecificBomVersion.findFirst({ where: { erpOrderLineId: lineId }, orderBy: { version: "desc" } });
     const gateB = await tx.wf14GateB.findUnique({ where: { id: body.gateBId } });
     const gateA = gateB && await tx.wf14GateA.findUnique({ where: { id: gateB.gateAId } });
-    if (!line || !line.erpOrder.icn || !line.erpOrder.bulkProductionBlocked || !bom || bom.status !== "APPROVED" || latest?.id !== bom.id || !gateB || gateB.erpOrderLineId !== lineId || gateB.bomVersionId !== bom.id || gateB.status !== "APPROVED" || gateB.hardHold || (gateB.customerSubmissionRequired && gateB.customerDisposition !== "APPROVED") || !gateA || gateA.status !== "APPROVED" || gateA.expiresAt <= new Date() || body.expiresAt <= new Date() || d(body.maximumOutputQuantity).greaterThan(bom.productionBasisQuantity) || body.outputUnit !== bom.productionBasisUnit || body.stageScope.some((stage) => !bom.routeOperations.some((route) => route.stageCode === stage)) || body.releaseConditions.length > 0) throw new ApiError(409, "Gate C requires active order, latest approved BOM/FBS, passed bulk-condition PPS QA and customer route, valid Gate A and bounded approved-route scope; open conditional release is not enabled", "WF14_GATE_C_PREREQUISITE_FAILED");
+    if (!line || !line.erpOrder.icn || !line.erpOrder.bulkProductionBlocked || !bom || bom.status !== "APPROVED" || latest?.id !== bom.id || !gateB || gateB.erpOrderLineId !== lineId || gateB.bomVersionId !== bom.id || gateB.status !== "APPROVED" || gateB.hardHold || (gateB.customerSubmissionRequired && gateB.customerDisposition !== "APPROVED") || !gateA || gateA.status !== "APPROVED" || gateA.expiresAt <= new Date() || body.expiresAt <= new Date() || d(body.maximumOutputQuantity).greaterThan(bom.productionBasisQuantity) || body.outputUnit !== bom.productionBasisUnit || body.stageScope.some((stage) => !bom.routeOperations.some((route) => route.stageCode === stage))) throw new ApiError(409, "Gate C requires active order, latest approved BOM/FBS, passed bulk-condition PPS QA and customer route, valid Gate A and bounded approved-route scope", "WF14_GATE_C_PREREQUISITE_FAILED");
     const activeGateCScope = await tx.wf14GateC.findMany({ where: { erpOrderLineId: lineId, status: "APPROVED", expiresAt: { gt: new Date() } } });
     const authorizedQuantity = activeGateCScope.reduce((total, item) => total.plus(item.maximumOutputQuantity), new Prisma.Decimal(0));
     if (authorizedQuantity.plus(d(body.maximumOutputQuantity)).greaterThan(bom.productionBasisQuantity)) throw new ApiError(409, "Cumulative Gate C production scope cannot exceed approved production basis", "WF14_GATE_C_CEILING_EXCEEDED");
@@ -126,7 +127,7 @@ export async function recordCustomerResponse(id: string, disposition: "APPROVED"
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
-export async function confirmGateC(id: string, area: "PPC" | "QA" | "MERCHANDISING" | "PD_SCM", reason: string, context: Context) {
+export async function confirmGateC(id: string, area: "PPC" | "QA" | "MERCHANDISING" | "PD_SCM", disposition: "CONFIRMED" | "REJECTED" | "OUTSTANDING", reason: string, context: Context) {
   if (area === "PPC") requireRole(context, "PRODUCTION");
   if (area === "QA") { requireRole(context, "PRODUCTION"); requireDepartment(context, "QUALITY"); }
   if (area === "MERCHANDISING") requireRole(context, "MERCHANDISE");
@@ -135,7 +136,8 @@ export async function confirmGateC(id: string, area: "PPC" | "QA" | "MERCHANDISI
     const release = await tx.wf14GateC.findUnique({ where: { id } });
     if (!release || release.status !== "PENDING" || release.expiresAt <= new Date()) throw new ApiError(409, "Gate C readiness record is not current", "WF14_GATE_C_NOT_CURRENT");
     if ([release.ppcConfirmedById, release.qaConfirmedById, release.merchandisingConfirmedById, release.pdScmConfirmedById].includes(context.actorId)) throw new ApiError(403, "Gate C readiness confirmations require independent departmental actors", "WF14_MAKER_CHECKER_REQUIRED");
-    const data = area === "PPC" ? { ppcConfirmedById: context.actorId, ppcConfirmedAt: new Date() } : area === "QA" ? { qaConfirmedById: context.actorId, qaConfirmedAt: new Date() } : area === "MERCHANDISING" ? { merchandisingConfirmedById: context.actorId, merchandisingConfirmedAt: new Date() } : { pdScmConfirmedById: context.actorId, pdScmConfirmedAt: new Date() };
+    const at = disposition === "CONFIRMED" ? new Date() : null;
+    const data = area === "PPC" ? { ppcConfirmedById: context.actorId, ppcConfirmedAt: at, ppcDisposition: disposition } : area === "QA" ? { qaConfirmedById: context.actorId, qaConfirmedAt: at, qaDisposition: disposition } : area === "MERCHANDISING" ? { merchandisingConfirmedById: context.actorId, merchandisingConfirmedAt: at, merchandisingDisposition: disposition } : { pdScmConfirmedById: context.actorId, pdScmConfirmedAt: at, pdScmDisposition: disposition };
     const updated = await tx.wf14GateC.update({ where: { id }, data });
     await businessAudit(tx, context, `WF14_GATE_C_${area}_CONFIRMED`, "Wf14GateC", id, auditValues(release), auditValues(updated), reason); return updated;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
@@ -146,7 +148,7 @@ export async function authorizeGateC(id: string, reason: string, context: Contex
   return prisma.$transaction(async (tx) => {
     const release = await tx.wf14GateC.findUnique({ where: { id }, include: { gateB: { include: { tests: true } }, bomVersion: true, erpOrderLine: { include: { erpOrder: true } } } });
     const latest = release && await tx.orderSpecificBomVersion.findFirst({ where: { erpOrderLineId: release.erpOrderLineId }, orderBy: { version: "desc" } });
-    if (!release || release.status !== "PENDING" || release.expiresAt <= new Date() || !release.erpOrderLine.erpOrder.icn || !release.erpOrderLine.erpOrder.bulkProductionBlocked || release.bomVersion.status !== "APPROVED" || latest?.id !== release.bomVersionId || !release.ppcConfirmedAt || !release.qaConfirmedAt || !release.merchandisingConfirmedAt || !release.pdScmConfirmedAt || release.gateB.status !== "APPROVED" || release.gateB.hardHold || (release.gateB.customerSubmissionRequired && release.gateB.customerDisposition !== "APPROVED") || release.gateB.tests.some((test) => test.critical && test.result !== "PASS")) throw new ApiError(409, "Gate C is blocked until every scoped readiness confirmation, customer route, latest BOM and mandatory QA disposition is current", "WF14_GATE_C_HARD_HOLD");
+    if (!release || release.status !== "PENDING" || release.expiresAt <= new Date() || !release.erpOrderLine.erpOrder.icn || !release.erpOrderLine.erpOrder.bulkProductionBlocked || release.bomVersion.status !== "APPROVED" || latest?.id !== release.bomVersionId || release.ppcDisposition !== "CONFIRMED" || release.qaDisposition !== "CONFIRMED" || release.merchandisingDisposition !== "CONFIRMED" || release.pdScmDisposition !== "CONFIRMED" || !release.ppcConfirmedAt || !release.qaConfirmedAt || !release.merchandisingConfirmedAt || !release.pdScmConfirmedAt || release.gateB.status !== "APPROVED" || release.gateB.hardHold || (release.gateB.customerSubmissionRequired && release.gateB.customerDisposition !== "APPROVED") || release.gateB.tests.some((test) => test.critical && test.result !== "PASS")) throw new ApiError(409, "Gate C is blocked until every scoped readiness confirmation, customer route, latest BOM and mandatory QA disposition is current", "WF14_GATE_C_HARD_HOLD");
     if (release.createdById === context.actorId || [release.ppcConfirmedById, release.qaConfirmedById, release.merchandisingConfirmedById, release.pdScmConfirmedById].includes(context.actorId)) throw new ApiError(403, "Gate C requires independent Top Management approval", "WF14_MAKER_CHECKER_REQUIRED");
     const approvedScopes = await tx.wf14GateC.findMany({ where: { erpOrderLineId: release.erpOrderLineId, id: { not: id }, status: "APPROVED", expiresAt: { gt: new Date() } } });
     const previouslyAuthorized = approvedScopes.reduce((total, item) => total.plus(item.maximumOutputQuantity), new Prisma.Decimal(0));

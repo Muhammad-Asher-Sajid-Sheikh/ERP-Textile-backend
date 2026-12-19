@@ -1,11 +1,10 @@
-﻿import type { Inquiry, Prisma, Role } from "../generated/client.js";
+import { Prisma, type Inquiry, type Role } from "../generated/client.js";
 import { ApiError } from "../utils/ApiError.js";
 import { businessAudit, auditValues } from "./business-audit.service.js";
 import { feasibilityBaselineReadiness } from "./baseline.service.js";
 import {
   engineeringBlockers,
   feasibilityResponse,
-  FEASIBILITY_AUTHORITY_DEPENDENCY,
 } from "./feasibility-readiness.service.js";
 import {
   approvedEmployee,
@@ -29,6 +28,13 @@ export const assessmentInclude = {
   createdBy: { select: personSelect },
   productionReviewer: { select: personSelect },
   submittedBy: { select: personSelect },
+  riskDecisions: {
+    orderBy: { version: "asc" },
+    include: {
+      pdPpcReviewer: { select: personSelect },
+      approvedBy: { select: personSelect },
+    },
+  },
   articles: {
     orderBy: { code: "asc" },
     include: {
@@ -121,15 +127,46 @@ function articleWrites(
 ): Prisma.FeasibilityArticleCreateWithoutAssessmentInput[] {
   const records: Prisma.FeasibilityArticleCreateWithoutAssessmentInput[] = [];
   for (const article of articles) {
-    const { materials, processes, risks, ...fields } = article;
+    const { materials, processes, risks, finishedWeightBasis, dimensions, accessories, feasibilityDetails, ...fields } = article;
     records.push({
       ...fields,
-      materials: { create: materials },
-      processes: { create: processes },
+      finishedWeightBasis: finishedWeightBasis == null ? Prisma.JsonNull : auditValues(finishedWeightBasis),
+      dimensions: dimensions == null ? Prisma.JsonNull : auditValues(dimensions),
+      accessories: auditValues(accessories),
+      feasibilityDetails: feasibilityDetails == null ? Prisma.JsonNull : auditValues(feasibilityDetails),
+      materials: { create: materials.map(({ specificationDetails, lossAdjustments, processingMinimum, ...material }) => ({
+        ...material,
+        specificationDetails: specificationDetails == null ? Prisma.JsonNull : auditValues(specificationDetails),
+        lossAdjustments: lossAdjustments == null ? Prisma.JsonNull : auditValues(lossAdjustments),
+        processingMinimum: processingMinimum == null ? Prisma.JsonNull : auditValues(processingMinimum),
+      })) },
+      processes: { create: processes.map(({ verifiedLosses, ...process }) => ({ ...process, verifiedLosses: verifiedLosses == null ? Prisma.JsonNull : auditValues(verifiedLosses) })) },
       risks: { create: risks },
     });
   }
   return records;
+}
+
+async function validateSpecificationSnapshots(
+  tx: Prisma.TransactionClient,
+  inquiryId: string,
+  articles: UpdateFeasibility["articles"],
+) {
+  for (const article of articles) {
+    for (const [snapshotId, revision, specClass] of [
+      [article.b3SnapshotId, article.b3Revision, "B3"],
+      [article.b4SnapshotId, article.b4Revision, "B4"],
+    ] as const) {
+      if ((snapshotId === null) !== (revision === null)) {
+        throw new ApiError(422, `${specClass} snapshot ID and revision must be supplied together`, "FEASIBILITY_SPEC_SNAPSHOT_INCOMPLETE");
+      }
+      if (!snapshotId) continue;
+      const snapshot = await tx.technicalSpecificationSnapshotReference.findUnique({ where: { snapshotId } });
+      if (!snapshot || snapshot.subjectType !== "INQUIRY" || snapshot.subjectId !== inquiryId || snapshot.specClass !== specClass || snapshot.revision !== revision) {
+        throw new ApiError(409, `The cited ${specClass} technical snapshot is not valid for this inquiry/revision`, "FEASIBILITY_SPEC_SNAPSHOT_INVALID");
+      }
+    }
+  }
 }
 
 function copyArticles(
@@ -144,22 +181,36 @@ function copyArticles(
       processes,
       risks,
       technicalAttributes,
+      finishedWeightBasis,
+      dimensions,
+      accessories,
+      feasibilityDetails,
       ...fields
     } = article;
     records.push({
       ...fields,
       technicalAttributes: auditValues(technicalAttributes),
+      finishedWeightBasis: finishedWeightBasis === null ? Prisma.JsonNull : auditValues(finishedWeightBasis),
+      dimensions: dimensions === null ? Prisma.JsonNull : auditValues(dimensions),
+      accessories: auditValues(accessories),
+      feasibilityDetails: feasibilityDetails === null ? Prisma.JsonNull : auditValues(feasibilityDetails),
       materials: {
         create: materials.map((material) => {
           const {
             id: _materialId,
             articleId: _articleId,
             technicalAttributes: attributes,
+            specificationDetails,
+            lossAdjustments,
+            processingMinimum,
             ...materialFields
           } = material;
           return {
             ...materialFields,
             technicalAttributes: auditValues(attributes),
+            specificationDetails: specificationDetails === null ? Prisma.JsonNull : auditValues(specificationDetails),
+            lossAdjustments: lossAdjustments === null ? Prisma.JsonNull : auditValues(lossAdjustments),
+            processingMinimum: processingMinimum === null ? Prisma.JsonNull : auditValues(processingMinimum),
           };
         }),
       },
@@ -170,7 +221,10 @@ function copyArticles(
             articleId: _articleId,
             ...processFields
           } = process;
-          return processFields;
+          return {
+            ...processFields,
+            verifiedLosses: processFields.verifiedLosses === null ? Prisma.JsonNull : auditValues(processFields.verifiedLosses),
+          };
         }),
       },
       risks: {
@@ -324,7 +378,8 @@ export async function updateFeasibility(
       requireDraft(previous);
       requireRevision(previous.revision, input.expectedRevision);
       await requireReadyBaseline(tx, inquiry, previous.baselineVersionId);
-      const { expectedRevision: _revision, articles, ...fields } = input;
+      await validateSpecificationSnapshots(tx, inquiryId, input.articles);
+      const { expectedRevision: _revision, articles, quantityBasis, ...fields } = input;
       // Only draft children are replaced; their prior content stays in the same transaction's audit entry.
       const childScope = { article: { assessmentId } };
       await tx.feasibilityRisk.deleteMany({ where: childScope });
@@ -335,6 +390,7 @@ export async function updateFeasibility(
         where: { id: assessmentId },
         data: {
           ...fields,
+          quantityBasis: quantityBasis == null ? Prisma.JsonNull : auditValues(quantityBasis),
           revision: { increment: 1 },
           articles: { create: articleWrites(articles) },
         },
@@ -483,6 +539,7 @@ export async function reviseFeasibility(
         previousVersionId: previous.id,
         changeReason: input.changeReason,
         conditions: previous.conditions,
+        quantityBasis: previous.quantityBasis === null ? Prisma.JsonNull : auditValues(previous.quantityBasis),
         assumptions,
         uncertainties: previous.uncertainties,
         notes: previous.notes,
@@ -545,25 +602,54 @@ export async function decideFeasibilityRisk(
         "FEASIBILITY_NOT_SUBMITTED",
       );
     }
-    for (const riskId of input.riskIds) {
-      const matching = assessment.articles.some((article) => {
-        return article.risks.some((risk) => {
-          return risk.id === riskId && risk.requiresManagementAcceptance;
-        });
-      });
-      if (!matching) {
+    if (!["FEASIBLE", "FEASIBLE_WITH_CONDITIONS"].includes(assessment.outcome ?? "")) {
+      throw new ApiError(409, "Only a technically feasible submitted assessment can receive a risk decision", "FEASIBILITY_NOT_APPROVABLE");
+    }
+    const scopedRisks = assessment.articles.flatMap((article) =>
+      article.risks
+        .filter((risk) => input.riskIds.includes(risk.id))
+        .map((risk) => ({ article, risk })),
+    );
+    if (scopedRisks.length !== input.riskIds.length || scopedRisks.some(({ risk }) => !risk.requiresManagementAcceptance)) {
         throw new ApiError(
           422,
           "Risk must require acceptance and belong to this exact feasibility version",
           "INVALID_FEASIBILITY_RISK",
         );
-      }
     }
-    // A generic MANAGEMENT role does not prove the top-management authority required by WF-04.
-    throw new ApiError(
-      409,
-      FEASIBILITY_AUTHORITY_DEPENDENCY,
-      "RISK_AUTHORITY_UNCONFIGURED",
-    );
+    if (assessment.uncertainties.length > 0 || engineeringBlockers(assessment).blockers.length > 0) {
+      throw new ApiError(409, "Resolve technical assessment blockers before Management risk review", "FEASIBILITY_INCOMPLETE", engineeringBlockers(assessment).blockers);
+    }
+    const snapshot = scopedRisks.map(({ article, risk }) => ({
+      riskId: risk.id,
+      articleId: article.id,
+      articleCode: article.code,
+      articleName: article.name,
+      quantity: article.quantity?.toString() ?? null,
+      quantityUnit: article.quantityUnit,
+      manufacturingRoute: article.processes.map(({ sequence, operation, execution, processor }) => ({ sequence, operation, execution, processor })),
+      description: risk.description,
+      mitigation: risk.mitigation,
+      alternativeRoute: risk.alternativeRoute,
+    }));
+    const version = (await tx.feasibilityRiskDecision.count({ where: { feasibilityId: assessment.id } })) + 1;
+    const decision = await tx.feasibilityRiskDecision.create({
+      data: {
+        feasibilityId: assessment.id,
+        status: input.decision,
+        version,
+        riskIds: input.riskIds,
+        reason: input.reason,
+        conditions: input.conditions,
+        scopeSnapshot: auditValues(snapshot),
+        mitigationSnapshot: auditValues(snapshot.map(({ riskId, mitigation }) => ({ riskId, mitigation }))),
+        evidenceSnapshot: auditValues({ baselineVersionId: assessment.baselineVersionId, assessmentId: assessment.id, assessmentVersion: assessment.version, assessmentRevision: assessment.revision, technicalAssessmentOutcome: assessment.outcome, submittedAt: assessment.submittedAt }),
+        assessmentRevision: assessment.revision,
+        pdPpcReviewerId: assessment.productionReviewerId,
+        approvedById: user.id,
+      },
+    });
+    await businessAudit(tx, context, "FEASIBILITY_RISK_DECISION_RECORDED", "Inquiry", inquiryId, undefined, auditValues(decision), input.reason);
+    return decision;
   });
 }

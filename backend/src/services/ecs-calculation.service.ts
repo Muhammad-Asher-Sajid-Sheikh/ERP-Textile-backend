@@ -1,5 +1,6 @@
 import { Prisma } from "../generated/client.js";
 import { ApiError } from "../utils/ApiError.js";
+import { calculateLossAlternatives, verifiedUnitFactor, type LossInput } from "./quantity-calculation.service.js";
 
 export const ecsVersionInclude = {
   articles: {
@@ -26,34 +27,18 @@ function resultNumber(value: Prisma.Decimal | null): string | null {
   return rounded.toFixed();
 }
 
-function normalizedUnit(unit: string | null): string | null {
-  if (!unit) return null;
-  const value = unit.trim().toLowerCase();
-  const aliases: Record<string, string> = {
-    pieces: "piece", pcs: "piece", pc: "piece", sets: "set",
-    kilograms: "kg", kilogram: "kg", kgs: "kg", grams: "g", gram: "g",
-    metres: "m", meters: "m", metre: "m", meter: "m",
-    pounds: "lb", lbs: "lb", pound: "lb", cartons: "carton",
-    inches: "in", inch: "in", feet: "ft", foot: "ft", yards: "yd", yard: "yd",
-  };
-  return aliases[value] ?? value;
+function unitFactor(from: string | null, to: string | null, allowConversion: boolean) {
+  if (!from || !to) return null;
+  return verifiedUnitFactor(from, to, { allowStandardConversion: allowConversion });
 }
 
-function unitFactor(from: string | null, to: string | null, allowConversion: boolean) {
-  const source = normalizedUnit(from);
-  const target = normalizedUnit(to);
-  if (!source || !target) return null;
-  if (source === target) return new Decimal(1);
-  if (!allowConversion) return null;
-  // NIST Handbook 44, Appendix C: international pound, inch, foot and yard definitions.
-  const mass: Record<string, string> = { kg: "1", g: "0.001", lb: "0.45359237" };
-  const length: Record<string, string> = { m: "1", cm: "0.01", mm: "0.001", in: "0.0254", ft: "0.3048", yd: "0.9144" };
-  for (const units of [mass, length]) {
-    const sourceFactor = units[source];
-    const targetFactor = units[target];
-    if (sourceFactor && targetFactor) return new Decimal(sourceFactor).div(targetFactor);
+function engineeringLossAlternatives(material: CostItem["feasibilityMaterial"], quantity: Prisma.Decimal | null, unit: string | null) {
+  if (!material?.lossAdjustments || !Array.isArray(material.lossAdjustments) || !quantity || !unit) return null;
+  try {
+    return calculateLossAlternatives(quantity, unit, material.lossAdjustments as unknown as LossInput[]);
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function applicableQuantity(article: Article, item: CostItem, blockers: string[]) {
@@ -96,6 +81,12 @@ function applicableQuantity(article: Article, item: CostItem, blockers: string[]
     })) {
       blockers.push("ENGINEERING_ADJUSTMENT_SEQUENCE_UNVALIDATED");
     }
+    if (Array.isArray(material.lossAdjustments) && material.lossAdjustments.some((entry) =>
+      typeof entry === "object" && entry !== null &&
+      ("classification" in entry && entry.classification === "PHYSICAL_LOSS" || "classification" in entry && entry.classification === "COSTING_ALLOWANCE")
+    )) {
+      blockers.push("TECHNICAL_ADJUSTMENTS_REQUIRE_VERIFIED_FORMULA_SELECTION");
+    }
     if (material.minimumProcessingQuantity !== null) {
       const minimumFactor = unitFactor(material.minimumProcessingUnit, unit, item.allowStandardUnitConversion);
       if (!quantity || minimumFactor === null) {
@@ -104,6 +95,12 @@ function applicableQuantity(article: Article, item: CostItem, blockers: string[]
         blockers.push("PROCESS_MINIMUM_CHARGING_RULE_UNVALIDATED");
       }
     }
+  } else if (item.feasibilityProcess && item.quantityBasis === "INHERITED_QUANTITY") {
+    quantity = item.feasibilityProcess.quantity;
+    unit = item.feasibilityProcess.quantityUnit;
+    if (!item.quantityBasisReference) blockers.push("ROUTE_OPERATION_QUANTITY_SOURCE_REQUIRED");
+    if (!item.feasibilityProcess.isVerified) blockers.push("ROUTE_OPERATION_TECHNICAL_VERIFICATION_REQUIRED");
+    if (item.feasibilityProcess.verifiedLosses) blockers.push("ROUTE_OPERATION_LOSS_FORMULA_REQUIRES_COSTING_VALIDATION");
   } else if (item.quantityBasis === "EXPLICIT") {
     quantity = item.quantity;
     unit = item.quantityUnit;
@@ -257,6 +254,7 @@ export function calculateVersion(version: EcsRecord) {
         engineeringRecordedQuantityUnit: item.feasibilityMaterial?.quantityUnit ?? null,
         engineeringAdjustedRequiredQuantity: null,
         procurementQuantity: null,
+        lossCalculationAlternatives: engineeringLossAlternatives(item.feasibilityMaterial, applicable?.quantity ?? null, applicable?.unit ?? null),
         percentageBaseAmount: resultNumber(percentageBases.get(item.id) ?? null),
         currency: version.costingCurrency,
         calculationBlockers: missing,

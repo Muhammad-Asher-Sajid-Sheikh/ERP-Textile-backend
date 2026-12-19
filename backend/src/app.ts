@@ -13,6 +13,8 @@ import salesContractRoutes from './routes/sales-contract.routes.js';
 import erpOrderRoutes from './routes/erp-order.routes.js';
 import orderBomRoutes from './routes/order-bom.routes.js';
 import wf14Routes from './routes/wf14.routes.js';
+import productionOperationsRoutes from './routes/production-operations.routes.js';
+import finalPackingRoutes from './routes/final-packing.routes.js';
 
 //import authRoutes from './routes/auth.js';
 import merchandiseRoutes from './routes/merchandiseRoutes/merchandiseRoutes.js';
@@ -48,6 +50,8 @@ app.use('/api/marketing/sales-contracts', salesContractRoutes);
 app.use('/api/marketing/erp-orders', erpOrderRoutes);
 app.use('/api/production/order-bom', orderBomRoutes);
 app.use('/api/production/wf14', wf14Routes);
+app.use('/api/production/operations', productionOperationsRoutes);
+app.use('/api/production/final-packing', finalPackingRoutes);
 
 
 // Merchandiser Routes

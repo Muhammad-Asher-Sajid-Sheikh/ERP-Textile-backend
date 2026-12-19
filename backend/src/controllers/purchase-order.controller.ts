@@ -4,7 +4,7 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { actor } from "../middleware/auth.middleware.js";
 import * as input from "../validators/purchase-order.validator.js";
 import * as orders from "../services/purchase-order.service.js";
-function context(req: Request) { const user = actor(req); return { actorId: user.id, role: user.role, requestId: req.correlationId }; }
+function context(req: Request) { const user = actor(req); return { actorId: user.id, role: user.role, department: user.department, requestId: req.correlationId }; }
 
 export const register = asyncHandler(async (req, res) => res.status(201).json(new ApiResponse(201, await orders.registerPo(input.registerPoInput.parse(req.body), context(req)), "Purchase order receipt registered")));
 export const list = asyncHandler(async (req, res) => { const parsed = input.poQuery.parse(req.query); const result = await orders.listPos(parsed, context(req), parsed.status); res.json(new ApiResponse(200, result.data, "Purchase orders retrieved", result.meta)); });

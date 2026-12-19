@@ -97,6 +97,11 @@ function inheritedArticles(assessment: FeasibilityRecord): Prisma.EcsArticleUnch
       costItems.push({
         id: randomUUID(), feasibilityProcessId: process.id,
         code: `PROCESS:${process.sequence}`, name: process.operation, category: "PROCESSING",
+        chargingBasis: process.quantity && process.quantityUnit ? "QUANTITY_RATE" : null,
+        quantityBasis: process.quantity && process.quantityUnit ? "INHERITED_QUANTITY" : null,
+        quantityBasisReference: process.sourceReference ?? `Feasibility route operation ${process.sequence}`,
+        applicability: process.costingScope === "IN_SCOPE" ? "CHARGE" : "NOT_APPLICABLE",
+        applicabilityReason: process.costingScope === "IN_SCOPE" ? null : `${process.costingScope}: ${process.costingScopeReason}`,
         assumptions: [], percentageBaseItemIds: [],
       });
     }
@@ -104,7 +109,7 @@ function inheritedArticles(assessment: FeasibilityRecord): Prisma.EcsArticleUnch
       feasibilityArticleId: article.id, articleCode: article.code, productName: article.name,
       productFamily: article.productFamily, productKind: article.productKind,
       quantity: article.quantity, quantityUnit: article.quantityUnit,
-      engineeringSnapshot: auditValues(article), assumptions: [], costItems: { create: costItems },
+      engineeringSnapshot: auditValues({ ...article, quantityBasis: assessment.quantityBasis }), assumptions: [], costItems: { create: costItems },
     });
   }
   return articles;
@@ -153,6 +158,7 @@ export async function versionResponse(tx: Prisma.TransactionClient, inquiry: Inq
   }
   const approvalBlockers = [...basis.blockingReasons, ...missingInputs];
   if (basis.baselineVersionId !== version.baselineVersionId) approvalBlockers.push("ECS_BASELINE_MISMATCH");
+  if (!basis.isCurrent) approvalBlockers.push("ECS_TECHNICAL_BASELINE_STALE");
   if (version.calculatedRevision !== version.revision || !version.calculationSnapshot) {
     approvalBlockers.push("CURRENT_REVISION_CALCULATION_REQUIRED");
   }
