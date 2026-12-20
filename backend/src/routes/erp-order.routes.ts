@@ -1,0 +1,12 @@
+import { Router } from "express";
+import { checktoken } from "../middleware/auth.middleware.js";
+import { checkApproved, requireRole } from "../middleware/rbac.middleware.js";
+import * as orders from "../controllers/erp-order.controller.js";
+const router = Router();
+router.use(checktoken, checkApproved);
+router.get("/", requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "ACCOUNTS", "PRODUCTION"), orders.list);
+router.get("/:orderId", requireRole("MARKETING", "MERCHANDISE", "MANAGEMENT", "ACCOUNTS", "PRODUCTION"), orders.get);
+router.post("/sales-contracts/:salesContractId/activation-drafts", requireRole("MARKETING"), orders.createDraft);
+router.post("/:orderId/activate", requireRole("MANAGEMENT"), orders.activate);
+router.put("/icn-sequence/bbti-only", requireRole("MANAGEMENT"), orders.configureSequence);
+export default router;

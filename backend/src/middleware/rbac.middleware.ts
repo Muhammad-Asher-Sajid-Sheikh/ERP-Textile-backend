@@ -134,3 +134,8 @@ export const requireRole = (...roles: Role[]): RequestHandler => {
 //     throw error;
 //   }
 // };
+export const excludeDepartment = (...departments: string[]): RequestHandler => (req, _res, next) => {
+  const department = actor(req).department?.trim().toUpperCase();
+  if (department && departments.map(value => value.toUpperCase()).includes(department)) throw new ApiError(403, "This department is not authorized for the requested financial/customer data", "DEPARTMENT_DATA_BOUNDARY");
+  next();
+};

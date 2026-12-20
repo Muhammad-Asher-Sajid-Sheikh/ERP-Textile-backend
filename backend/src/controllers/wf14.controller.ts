@@ -1,0 +1,18 @@
+import type { Request } from "express";
+import { actor } from "../middleware/auth.middleware.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import * as input from "../validators/wf14.validator.js";
+import * as wf14 from "../services/wf14.service.js";
+function context(req: Request) { const user = actor(req); return { actorId: user.id, role: user.role, department: user.department, requestId: req.correlationId }; }
+export const gateAProposal = asyncHandler(async (req, res) => { const { lineId } = input.lineParams.parse(req.params); res.status(201).json(new ApiResponse(201, await wf14.proposeGateA(lineId, input.createGateA.parse(req.body), context(req)), "WF-14 Gate A trial scope proposed")); });
+export const gateADecision = asyncHandler(async (req, res) => { const { gateId } = input.gateParams.parse(req.params); const body = input.decision.parse(req.body); res.json(new ApiResponse(200, await wf14.decideGateA(gateId, body.reason, context(req), body.disposition ?? "APPROVED"), `WF-14 Gate A ${body.disposition ?? "APPROVED"}`)); });
+export const gateAActivity = asyncHandler(async (req, res) => { const { gateId } = input.gateParams.parse(req.params); res.status(201).json(new ApiResponse(201, await wf14.recordGateAActivity(gateId, input.gateAActivity.parse(req.body), context(req)), "WF-14 Gate A scoped activity recorded")); });
+export const gateBCreate = asyncHandler(async (req, res) => { const { lineId } = input.lineParams.parse(req.params); res.status(201).json(new ApiResponse(201, await wf14.createGateB(lineId, input.createGateB.parse(req.body), context(req)), "WF-14 Gate B submitted for QA review")); });
+export const gateBReview = asyncHandler(async (req, res) => { const { gateId } = input.gateParams.parse(req.params); res.json(new ApiResponse(200, await wf14.reviewGateB(gateId, input.qaTests.parse(req.body), context(req)), "WF-14 Gate B internal QA disposition recorded")); });
+export const gateBCustomerResponse = asyncHandler(async (req, res) => { const { gateId } = input.gateParams.parse(req.params); const body = input.customerResponse.parse(req.body); res.json(new ApiResponse(200, await wf14.recordCustomerResponse(gateId, body.disposition, body.evidenceReference, body.responseAt, context(req)), "WF-14 PPS customer response recorded")); });
+export const gateBGet = asyncHandler(async (req, res) => { const { gateId } = input.gateParams.parse(req.params); res.json(new ApiResponse(200, await wf14.getGateB(gateId), "WF-14 Gate B retrieved")); });
+export const gateCCreate = asyncHandler(async (req, res) => { const { lineId } = input.lineParams.parse(req.params); res.status(201).json(new ApiResponse(201, await wf14.createGateC(lineId, input.createGateC.parse(req.body), context(req)), "WF-14 Gate C readiness review opened")); });
+export const gateCConfirm = asyncHandler(async (req, res) => { const { gateId } = input.gateParams.parse(req.params); const body = input.gateCConfirmation.parse(req.body); const area = req.params.area as "PPC" | "QA" | "MERCHANDISING" | "PD_SCM"; res.json(new ApiResponse(200, await wf14.confirmGateC(gateId, area, body.disposition, body.reason, context(req)), `WF-14 ${area} readiness ${body.disposition.toLowerCase()}`)); });
+export const gateCApprove = asyncHandler(async (req, res) => { const { gateId } = input.gateParams.parse(req.params); res.json(new ApiResponse(200, await wf14.authorizeGateC(gateId, input.decision.parse(req.body).reason, context(req)), "WF-14 scoped Gate C bulk authorization granted")); });
+export const gateCGet = asyncHandler(async (req, res) => { const { gateId } = input.gateParams.parse(req.params); res.json(new ApiResponse(200, await wf14.getGateC(gateId), "WF-14 Gate C retrieved")); });

@@ -12,3 +12,7 @@ uploads/
 
 
 /src/generated
+/src/generated/models
+
+/repomix-output.xml
+/prisma/ERP-Textile-backend.code-workspace

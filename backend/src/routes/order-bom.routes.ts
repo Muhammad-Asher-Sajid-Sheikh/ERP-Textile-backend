@@ -1,0 +1,16 @@
+import { Router } from "express";
+import { checktoken } from "../middleware/auth.middleware.js";
+import { checkApproved, requireRole } from "../middleware/rbac.middleware.js";
+import * as bom from "../controllers/order-bom.controller.js";
+const router = Router();
+router.use(checktoken, checkApproved);
+router.get("/order-lines/:lineId", requireRole("PRODUCTION", "MERCHANDISE", "MANAGEMENT", "ACCOUNTS", "MARKETING"), bom.list);
+router.get("/:versionId", requireRole("PRODUCTION", "MERCHANDISE", "MANAGEMENT", "ACCOUNTS", "MARKETING"), bom.get);
+router.post("/order-lines/:lineId/versions", requireRole("PRODUCTION"), bom.create);
+router.post("/:versionId/technical-validation", requireRole("PRODUCTION"), bom.technical);
+router.post("/:versionId/specification-confirmation", requireRole("MERCHANDISE"), bom.confirmSpecification);
+router.post("/:versionId/financial-review", requireRole("ACCOUNTS"), bom.financial);
+router.post("/:versionId/management-approval", requireRole("MANAGEMENT"), bom.approve);
+router.post("/:versionId/first-batches", requireRole("PRODUCTION"), bom.batch);
+router.post("/:versionId/custody-snapshot", requireRole("MERCHANDISE"), bom.custody);
+export default router;

@@ -1,0 +1,14 @@
+import type { Request } from "express";
+import { actor } from "../middleware/auth.middleware.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import * as v from "../validators/final-packing.validator.js";
+import * as service from "../services/final-packing.service.js";
+const context = (req: Request) => { const u = actor(req); return { actorId: u.id, role: u.role, department: u.department, requestId: req.correlationId }; };
+export const check = asyncHandler(async (req,res) => { const {lineId}=v.lineParams.parse(req.params); res.status(201).json(new ApiResponse(201, await service.finalCheck(lineId,v.pieceCheck.parse(req.body),context(req),), "Final piece check recorded")); });
+export const profile = asyncHandler(async (req,res) => { const {lineId}=v.lineParams.parse(req.params); res.status(201).json(new ApiResponse(201, await service.createPackingProfile(lineId,v.profile.parse(req.body),context(req)), "Packing profile created")); });
+export const carton = asyncHandler(async (req,res) => { const {lineId}=v.lineParams.parse(req.params); res.status(201).json(new ApiResponse(201, await service.packCarton(lineId,v.carton.parse(req.body),context(req)), "Carton packed and verified")); });
+export const ppl = asyncHandler(async (req,res) => { const {lineId}=v.lineParams.parse(req.params); res.json(new ApiResponse(200, await service.ppl(lineId), "PPL generated from carton records")); });
+export const qaCase = asyncHandler(async (req,res) => { const {lineId}=v.lineParams.parse(req.params); res.status(201).json(new ApiResponse(201, await service.openQualityCase(lineId,v.qualityCase.parse(req.body),context(req)), "QA/compliance case opened")); });
+export const qaDisposition = asyncHandler(async (req,res) => { const {caseId}=v.caseParams.parse(req.params); res.json(new ApiResponse(200, await service.disposeQualityCase(caseId,v.qualityDisposition.parse(req.body),context(req)), "QA disposition recorded")); });
+export const shipmentReadiness = asyncHandler(async (req,res) => { const {lineId}=v.lineParams.parse(req.params); res.json(new ApiResponse(200, await service.shipmentReadiness(lineId), "Shipment readiness interface retrieved; no shipment release issued")); });

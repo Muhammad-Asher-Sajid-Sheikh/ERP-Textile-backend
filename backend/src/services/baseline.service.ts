@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import type { Prisma } from "../generated/client.js";
 import { ApiError } from "../utils/ApiError.js";
 import { businessAudit, auditValues } from "./business-audit.service.js";
 import { findReview } from "./technical-review.service.js";
+import type { Inquiry, Prisma } from "../generated/client.js";
 import {
   linkedEvidence,
   requireMarketingOwner,
@@ -61,6 +61,10 @@ async function sourceRequirements(
   const assertions: z.infer<typeof baselineUpdateInput>["assertions"] = [];
   const openQuestions: string[] = [];
   const assumptions = [...review.assumptions];
+  const consultation = review.consultations.find((entry) => {
+    return entry.reviewRevision === review.revision;
+  });
+  if (consultation) assumptions.push(...consultation.assumptions);
   for (const item of review.items) {
     if (item.state === "ASSUMED" && item.value) {
       assumptions.push(`${item.label}: ${item.value}`);
@@ -126,7 +130,7 @@ async function validateAssertions(
         responses: {
           orderBy: { sequence: "desc" },
           take: 1,
-          select: { evidenceId: true, confirmation: true },
+          select: { evidenceId: true, confirmation: true, response: true },
         },
       },
     });
@@ -134,6 +138,7 @@ async function validateAssertions(
     if (
       !latest ||
       latest.evidenceId !== assertion.evidenceId ||
+      latest.response !== assertion.value ||
       (assertion.confirmed && latest.confirmation !== "WRITTEN_CONFIRMED")
     ) {
       throw new ApiError(
@@ -143,6 +148,98 @@ async function validateAssertions(
       );
     }
   }
+}
+
+// WF-04 rechecks the same sources that were used to freeze the baseline.
+export async function feasibilityBaselineReadiness(
+  tx: Prisma.TransactionClient,
+  inquiry: Inquiry,
+  baselineVersionId: string,
+) {
+  const baseline = await findBaseline(tx, inquiry.id, baselineVersionId);
+  const blockers: string[] = [];
+  if (["ON_HOLD", "CLOSED", "DUPLICATE_LINKED"].includes(inquiry.status)) {
+    blockers.push("INQUIRY_NOT_AVAILABLE");
+  }
+  if (
+    !baseline.frozenAt ||
+    baseline.outcome !== "BASELINE_READY_FOR_FEASIBILITY"
+  ) {
+    blockers.push("BASELINE_NOT_READY");
+  }
+  const latestBaseline = await tx.requirementBaselineVersion.findFirst({
+    where: { inquiryId: inquiry.id, frozenAt: { not: null } },
+    orderBy: { version: "desc" },
+    select: { id: true },
+  });
+  if (latestBaseline?.id !== baseline.id) {
+    blockers.push("BASELINE_SUPERSEDED");
+  }
+  const source = await sourceRequirements(tx, inquiry.id, baseline.reviewId);
+  if (source.fingerprint !== baseline.sourceFingerprint) {
+    blockers.push("BASELINE_SOURCE_CHANGED");
+  }
+  const latestReview = await tx.inquiryTechnicalReview.findFirst({
+    where: { inquiryId: inquiry.id },
+    orderBy: { version: "desc" },
+    select: { id: true },
+  });
+  if (latestReview?.id !== baseline.reviewId) {
+    blockers.push("TECHNICAL_REVIEW_CHANGED");
+  }
+  const customerHolds = await tx.customerClarification.count({
+    where: { inquiryId: inquiry.id, customerHold: true },
+  });
+  if (customerHolds > 0) {
+    blockers.push("CUSTOMER_HOLD");
+  }
+  if (
+    source.openQuestions.length > 0 ||
+    baseline.openQuestions.length > 0 ||
+    baseline.assertions.length === 0
+  ) {
+    blockers.push("BASELINE_OPEN_POINTS");
+  }
+  for (const assertion of baseline.assertions) {
+    if (!assertion.confirmed) {
+      blockers.push("BASELINE_UNCONFIRMED");
+      break;
+    }
+  }
+  try {
+    await validateAssertions(tx, inquiry.id, baseline.assertions);
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      [
+        "INVALID_EVIDENCE_REFERENCE",
+        "WRITTEN_EVIDENCE_REQUIRED",
+        "BASELINE_SOURCE_CHANGED",
+      ].includes(error.code)
+    ) {
+      blockers.push(error.code);
+    } else {
+      throw error;
+    }
+  }
+  for (const sourceAssertion of source.assertions) {
+    const retained = baseline.assertions.some((assertion) => {
+      return (
+        assertion.key === sourceAssertion.key &&
+        assertion.value === sourceAssertion.value &&
+        assertion.evidenceId === sourceAssertion.evidenceId &&
+        assertion.confirmed
+      );
+    });
+    if (sourceAssertion.confirmed && !retained) {
+      blockers.push("BASELINE_FACTS_MISSING");
+      break;
+    }
+  }
+  if (source.assumptions.some((assumption) => !baseline.assumptions.includes(assumption))) {
+    blockers.push("BASELINE_ASSUMPTIONS_MISSING");
+  }
+  return { baseline, blockers: [...new Set(blockers)] };
 }
 function baselineResponse(
   baseline: Awaited<ReturnType<typeof findBaseline>>,
@@ -350,6 +447,7 @@ export async function finalizeBaseline(
         !baseline.assertions.some((assertion) => {
           return (
             assertion.key === sourceAssertion.key &&
+            assertion.value === sourceAssertion.value &&
             assertion.evidenceId === sourceAssertion.evidenceId &&
             assertion.confirmed
           );
@@ -361,6 +459,13 @@ export async function finalizeBaseline(
         409,
         "Retain the currently verified source requirements in the baseline",
         "BASELINE_FACTS_MISSING",
+      );
+    }
+    if (source.assumptions.some((assumption) => !baseline.assumptions.includes(assumption))) {
+      throw new ApiError(
+        409,
+        "Retain source assumptions until a new technical review resolves them",
+        "BASELINE_ASSUMPTIONS_MISSING",
       );
     }
     if (input.outcome === "BASELINE_READY_FOR_FEASIBILITY") {

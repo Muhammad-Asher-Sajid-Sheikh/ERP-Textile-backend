@@ -1,0 +1,16 @@
+ALTER TABLE "SampleDevelopmentRequestVersion"
+  ADD COLUMN "ultimateClient" TEXT,
+  ADD COLUMN "seasonProgram" TEXT,
+  ADD COLUMN "commercialAssumptions" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  ADD COLUMN "priceValidity" TIMESTAMP(3),
+  ADD COLUMN "revalidationConditions" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  ADD COLUMN "deferredCostingReason" TEXT,
+  ADD COLUMN "customerSeriousness" TEXT,
+  ADD COLUMN "commercialJustification" TEXT,
+  ADD COLUMN "costRecoveryResponsibility" TEXT,
+  ADD COLUMN "internalReviewRequirements" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  ADD COLUMN "assignedMarketingId" TEXT,
+  ADD COLUMN "submittedAt" TIMESTAMP(3),
+  ADD COLUMN "approvedAt" TIMESTAMP(3),
+  ADD COLUMN "rejectedAt" TIMESTAMP(3),
+  ADD COLUMN "decisionReason" TEXT;
