@@ -1,0 +1,11 @@
+import { z } from "zod";
+import { text, uuid } from "./common.validator.js";
+const codeMap = z.record(text.max(100), z.number().int().positive());
+const quantity = z.string().regex(/^\d+(?:\.\d{1,12})?$/).refine(v => Number(v) > 0);
+export const lineParams = z.strictObject({ lineId: uuid });
+export const pieceCheck = z.strictObject({ article: text.max(200), colour: text.max(100), size: text.max(100), componentCode: text.max(100), pieceReference: text.max(200), disposition: z.enum(["ACCEPTED", "REJECTED", "REWORK_REQUIRED"]), reworked: z.boolean(), recheckOfId: uuid.optional(), evidenceReference: text.max(500).optional() });
+export const profile = z.strictObject({ article: text.max(200), colour: text.max(100), size: text.max(100), piecesPerSet: codeMap, piecesOrSetsPerCarton: codeMap, templateReference: text.max(500).optional() });
+export const carton = z.strictObject({ profileId: uuid, cartonNumber: text.max(100), piecesOrSets: z.number().int().positive(), pieceReferences: z.array(text.max(200)).min(1), componentCounts: z.record(text.max(100), z.number().int().nonnegative()), weight: z.strictObject({ gross: quantity.optional(), net: quantity.optional(), unit: text.max(40) }).optional(), dimensions: z.strictObject({ length: quantity.optional(), width: quantity.optional(), height: quantity.optional(), unit: text.max(40) }).optional(), sourceReference: text.max(500) });
+export const qualityCase = z.strictObject({ caseType: z.enum(["QUALITY_HOLD", "TEST", "NCR", "CORRECTIVE_ACTION", "THIRD_PARTY_INSPECTION", "COMPLIANCE", "CONCESSION"]), description: text.max(3000), evidenceReferences: z.array(text.max(500)).max(50), qualityHold: z.boolean() });
+export const qualityDisposition = z.strictObject({ disposition: z.enum(["RELEASED", "HELD", "RETEST_REQUIRED"]), correctiveAction: text.max(2000).optional(), retestResult: text.max(1000).optional(), inspectionReference: text.max(500).optional(), complianceReferences: z.array(text.max(500)).max(50), concessionReference: text.max(500).optional(), reason: text.max(2000) });
+export const caseParams = z.strictObject({ caseId: uuid });

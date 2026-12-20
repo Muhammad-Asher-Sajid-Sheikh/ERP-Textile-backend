@@ -9,8 +9,8 @@
  * 🟢 You can import this file directly.
  */
 import type * as runtime from "@prisma/client/runtime/client"
-import type * as $Enums from "../enums"
-import type * as Prisma from "../internal/prismaNamespace"
+import type * as $Enums from "../enums.js"
+import type * as Prisma from "../internal/prismaNamespace.js"
 
 /**
  * Model PreProductionSample
@@ -258,7 +258,7 @@ export type PreProductionSampleGroupByOutputType = {
   ppsVersion: number
   owiId: string
   owi: string
-  rackId: string
+  rackId: string | null
   qcStatus: $Enums.InternalQcStatus
   isApproved: boolean
   isLocked: boolean
@@ -301,7 +301,7 @@ export type PreProductionSampleWhereInput = {
   ppsVersion?: Prisma.IntFilter<"PreProductionSample"> | number
   owiId?: Prisma.StringFilter<"PreProductionSample"> | string
   owi?: Prisma.StringFilter<"PreProductionSample"> | string
-  rackId?: Prisma.StringFilter<"PreProductionSample"> | string
+  rackId?: Prisma.StringNullableFilter<"PreProductionSample"> | string | null
   qcStatus?: Prisma.EnumInternalQcStatusFilter<"PreProductionSample"> | $Enums.InternalQcStatus
   isApproved?: Prisma.BoolFilter<"PreProductionSample"> | boolean
   isLocked?: Prisma.BoolFilter<"PreProductionSample"> | boolean
@@ -312,6 +312,7 @@ export type PreProductionSampleWhereInput = {
   remarks?: Prisma.StringNullableFilter<"PreProductionSample"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PreProductionSample"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PreProductionSample"> | Date | string
+  retentionRecords?: Prisma.PreProductionSampleRetentionListRelationFilter
 }
 
 export type PreProductionSampleOrderByWithRelationInput = {
@@ -321,7 +322,7 @@ export type PreProductionSampleOrderByWithRelationInput = {
   ppsVersion?: Prisma.SortOrder
   owiId?: Prisma.SortOrder
   owi?: Prisma.SortOrder
-  rackId?: Prisma.SortOrder
+  rackId?: Prisma.SortOrderInput | Prisma.SortOrder
   qcStatus?: Prisma.SortOrder
   isApproved?: Prisma.SortOrder
   isLocked?: Prisma.SortOrder
@@ -332,10 +333,12 @@ export type PreProductionSampleOrderByWithRelationInput = {
   remarks?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  retentionRecords?: Prisma.PreProductionSampleRetentionOrderByRelationAggregateInput
 }
 
 export type PreProductionSampleWhereUniqueInput = Prisma.AtLeast<{
   id?: string
+  icnNo_owiId_ppsVersion?: Prisma.PreProductionSampleIcnNoOwiIdPpsVersionCompoundUniqueInput
   AND?: Prisma.PreProductionSampleWhereInput | Prisma.PreProductionSampleWhereInput[]
   OR?: Prisma.PreProductionSampleWhereInput[]
   NOT?: Prisma.PreProductionSampleWhereInput | Prisma.PreProductionSampleWhereInput[]
@@ -344,7 +347,7 @@ export type PreProductionSampleWhereUniqueInput = Prisma.AtLeast<{
   ppsVersion?: Prisma.IntFilter<"PreProductionSample"> | number
   owiId?: Prisma.StringFilter<"PreProductionSample"> | string
   owi?: Prisma.StringFilter<"PreProductionSample"> | string
-  rackId?: Prisma.StringFilter<"PreProductionSample"> | string
+  rackId?: Prisma.StringNullableFilter<"PreProductionSample"> | string | null
   qcStatus?: Prisma.EnumInternalQcStatusFilter<"PreProductionSample"> | $Enums.InternalQcStatus
   isApproved?: Prisma.BoolFilter<"PreProductionSample"> | boolean
   isLocked?: Prisma.BoolFilter<"PreProductionSample"> | boolean
@@ -355,7 +358,8 @@ export type PreProductionSampleWhereUniqueInput = Prisma.AtLeast<{
   remarks?: Prisma.StringNullableFilter<"PreProductionSample"> | string | null
   createdAt?: Prisma.DateTimeFilter<"PreProductionSample"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"PreProductionSample"> | Date | string
-}, "id">
+  retentionRecords?: Prisma.PreProductionSampleRetentionListRelationFilter
+}, "id" | "icnNo_owiId_ppsVersion">
 
 export type PreProductionSampleOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -364,7 +368,7 @@ export type PreProductionSampleOrderByWithAggregationInput = {
   ppsVersion?: Prisma.SortOrder
   owiId?: Prisma.SortOrder
   owi?: Prisma.SortOrder
-  rackId?: Prisma.SortOrder
+  rackId?: Prisma.SortOrderInput | Prisma.SortOrder
   qcStatus?: Prisma.SortOrder
   isApproved?: Prisma.SortOrder
   isLocked?: Prisma.SortOrder
@@ -392,7 +396,7 @@ export type PreProductionSampleScalarWhereWithAggregatesInput = {
   ppsVersion?: Prisma.IntWithAggregatesFilter<"PreProductionSample"> | number
   owiId?: Prisma.StringWithAggregatesFilter<"PreProductionSample"> | string
   owi?: Prisma.StringWithAggregatesFilter<"PreProductionSample"> | string
-  rackId?: Prisma.StringWithAggregatesFilter<"PreProductionSample"> | string
+  rackId?: Prisma.StringNullableWithAggregatesFilter<"PreProductionSample"> | string | null
   qcStatus?: Prisma.EnumInternalQcStatusWithAggregatesFilter<"PreProductionSample"> | $Enums.InternalQcStatus
   isApproved?: Prisma.BoolWithAggregatesFilter<"PreProductionSample"> | boolean
   isLocked?: Prisma.BoolWithAggregatesFilter<"PreProductionSample"> | boolean
@@ -412,7 +416,7 @@ export type PreProductionSampleCreateInput = {
   ppsVersion?: number
   owiId: string
   owi: string
-  rackId: string
+  rackId?: string | null
   qcStatus?: $Enums.InternalQcStatus
   isApproved?: boolean
   isLocked?: boolean
@@ -423,6 +427,7 @@ export type PreProductionSampleCreateInput = {
   remarks?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  retentionRecords?: Prisma.PreProductionSampleRetentionCreateNestedManyWithoutPpsInput
 }
 
 export type PreProductionSampleUncheckedCreateInput = {
@@ -432,7 +437,7 @@ export type PreProductionSampleUncheckedCreateInput = {
   ppsVersion?: number
   owiId: string
   owi: string
-  rackId: string
+  rackId?: string | null
   qcStatus?: $Enums.InternalQcStatus
   isApproved?: boolean
   isLocked?: boolean
@@ -443,6 +448,7 @@ export type PreProductionSampleUncheckedCreateInput = {
   remarks?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  retentionRecords?: Prisma.PreProductionSampleRetentionUncheckedCreateNestedManyWithoutPpsInput
 }
 
 export type PreProductionSampleUpdateInput = {
@@ -452,7 +458,7 @@ export type PreProductionSampleUpdateInput = {
   ppsVersion?: Prisma.IntFieldUpdateOperationsInput | number
   owiId?: Prisma.StringFieldUpdateOperationsInput | string
   owi?: Prisma.StringFieldUpdateOperationsInput | string
-  rackId?: Prisma.StringFieldUpdateOperationsInput | string
+  rackId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   qcStatus?: Prisma.EnumInternalQcStatusFieldUpdateOperationsInput | $Enums.InternalQcStatus
   isApproved?: Prisma.BoolFieldUpdateOperationsInput | boolean
   isLocked?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -463,6 +469,7 @@ export type PreProductionSampleUpdateInput = {
   remarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  retentionRecords?: Prisma.PreProductionSampleRetentionUpdateManyWithoutPpsNestedInput
 }
 
 export type PreProductionSampleUncheckedUpdateInput = {
@@ -472,7 +479,7 @@ export type PreProductionSampleUncheckedUpdateInput = {
   ppsVersion?: Prisma.IntFieldUpdateOperationsInput | number
   owiId?: Prisma.StringFieldUpdateOperationsInput | string
   owi?: Prisma.StringFieldUpdateOperationsInput | string
-  rackId?: Prisma.StringFieldUpdateOperationsInput | string
+  rackId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   qcStatus?: Prisma.EnumInternalQcStatusFieldUpdateOperationsInput | $Enums.InternalQcStatus
   isApproved?: Prisma.BoolFieldUpdateOperationsInput | boolean
   isLocked?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -483,6 +490,7 @@ export type PreProductionSampleUncheckedUpdateInput = {
   remarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  retentionRecords?: Prisma.PreProductionSampleRetentionUncheckedUpdateManyWithoutPpsNestedInput
 }
 
 export type PreProductionSampleCreateManyInput = {
@@ -492,7 +500,7 @@ export type PreProductionSampleCreateManyInput = {
   ppsVersion?: number
   owiId: string
   owi: string
-  rackId: string
+  rackId?: string | null
   qcStatus?: $Enums.InternalQcStatus
   isApproved?: boolean
   isLocked?: boolean
@@ -512,7 +520,7 @@ export type PreProductionSampleUpdateManyMutationInput = {
   ppsVersion?: Prisma.IntFieldUpdateOperationsInput | number
   owiId?: Prisma.StringFieldUpdateOperationsInput | string
   owi?: Prisma.StringFieldUpdateOperationsInput | string
-  rackId?: Prisma.StringFieldUpdateOperationsInput | string
+  rackId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   qcStatus?: Prisma.EnumInternalQcStatusFieldUpdateOperationsInput | $Enums.InternalQcStatus
   isApproved?: Prisma.BoolFieldUpdateOperationsInput | boolean
   isLocked?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -532,7 +540,7 @@ export type PreProductionSampleUncheckedUpdateManyInput = {
   ppsVersion?: Prisma.IntFieldUpdateOperationsInput | number
   owiId?: Prisma.StringFieldUpdateOperationsInput | string
   owi?: Prisma.StringFieldUpdateOperationsInput | string
-  rackId?: Prisma.StringFieldUpdateOperationsInput | string
+  rackId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   qcStatus?: Prisma.EnumInternalQcStatusFieldUpdateOperationsInput | $Enums.InternalQcStatus
   isApproved?: Prisma.BoolFieldUpdateOperationsInput | boolean
   isLocked?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -543,6 +551,12 @@ export type PreProductionSampleUncheckedUpdateManyInput = {
   remarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
+export type PreProductionSampleIcnNoOwiIdPpsVersionCompoundUniqueInput = {
+  icnNo: string
+  owiId: string
+  ppsVersion: number
 }
 
 export type PreProductionSampleCountOrderByAggregateInput = {
@@ -613,6 +627,11 @@ export type PreProductionSampleSumOrderByAggregateInput = {
   ppsVersion?: Prisma.SortOrder
 }
 
+export type PreProductionSampleScalarRelationFilter = {
+  is?: Prisma.PreProductionSampleWhereInput
+  isNot?: Prisma.PreProductionSampleWhereInput
+}
+
 export type EnumSampleTypeFieldUpdateOperationsInput = {
   set?: $Enums.SampleType
 }
@@ -629,6 +648,145 @@ export type NullableEnumReasonCategoryFieldUpdateOperationsInput = {
   set?: $Enums.ReasonCategory | null
 }
 
+export type PreProductionSampleCreateNestedOneWithoutRetentionRecordsInput = {
+  create?: Prisma.XOR<Prisma.PreProductionSampleCreateWithoutRetentionRecordsInput, Prisma.PreProductionSampleUncheckedCreateWithoutRetentionRecordsInput>
+  connectOrCreate?: Prisma.PreProductionSampleCreateOrConnectWithoutRetentionRecordsInput
+  connect?: Prisma.PreProductionSampleWhereUniqueInput
+}
+
+export type PreProductionSampleUpdateOneRequiredWithoutRetentionRecordsNestedInput = {
+  create?: Prisma.XOR<Prisma.PreProductionSampleCreateWithoutRetentionRecordsInput, Prisma.PreProductionSampleUncheckedCreateWithoutRetentionRecordsInput>
+  connectOrCreate?: Prisma.PreProductionSampleCreateOrConnectWithoutRetentionRecordsInput
+  upsert?: Prisma.PreProductionSampleUpsertWithoutRetentionRecordsInput
+  connect?: Prisma.PreProductionSampleWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.PreProductionSampleUpdateToOneWithWhereWithoutRetentionRecordsInput, Prisma.PreProductionSampleUpdateWithoutRetentionRecordsInput>, Prisma.PreProductionSampleUncheckedUpdateWithoutRetentionRecordsInput>
+}
+
+export type PreProductionSampleCreateWithoutRetentionRecordsInput = {
+  id?: string
+  icnNo: string
+  sampleType?: $Enums.SampleType
+  ppsVersion?: number
+  owiId: string
+  owi: string
+  rackId?: string | null
+  qcStatus?: $Enums.InternalQcStatus
+  isApproved?: boolean
+  isLocked?: boolean
+  dispatchDate?: Date | string | null
+  receivedDate?: Date | string | null
+  status?: $Enums.CustomerSampleStatus
+  reasonCategory?: $Enums.ReasonCategory | null
+  remarks?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type PreProductionSampleUncheckedCreateWithoutRetentionRecordsInput = {
+  id?: string
+  icnNo: string
+  sampleType?: $Enums.SampleType
+  ppsVersion?: number
+  owiId: string
+  owi: string
+  rackId?: string | null
+  qcStatus?: $Enums.InternalQcStatus
+  isApproved?: boolean
+  isLocked?: boolean
+  dispatchDate?: Date | string | null
+  receivedDate?: Date | string | null
+  status?: $Enums.CustomerSampleStatus
+  reasonCategory?: $Enums.ReasonCategory | null
+  remarks?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+}
+
+export type PreProductionSampleCreateOrConnectWithoutRetentionRecordsInput = {
+  where: Prisma.PreProductionSampleWhereUniqueInput
+  create: Prisma.XOR<Prisma.PreProductionSampleCreateWithoutRetentionRecordsInput, Prisma.PreProductionSampleUncheckedCreateWithoutRetentionRecordsInput>
+}
+
+export type PreProductionSampleUpsertWithoutRetentionRecordsInput = {
+  update: Prisma.XOR<Prisma.PreProductionSampleUpdateWithoutRetentionRecordsInput, Prisma.PreProductionSampleUncheckedUpdateWithoutRetentionRecordsInput>
+  create: Prisma.XOR<Prisma.PreProductionSampleCreateWithoutRetentionRecordsInput, Prisma.PreProductionSampleUncheckedCreateWithoutRetentionRecordsInput>
+  where?: Prisma.PreProductionSampleWhereInput
+}
+
+export type PreProductionSampleUpdateToOneWithWhereWithoutRetentionRecordsInput = {
+  where?: Prisma.PreProductionSampleWhereInput
+  data: Prisma.XOR<Prisma.PreProductionSampleUpdateWithoutRetentionRecordsInput, Prisma.PreProductionSampleUncheckedUpdateWithoutRetentionRecordsInput>
+}
+
+export type PreProductionSampleUpdateWithoutRetentionRecordsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  icnNo?: Prisma.StringFieldUpdateOperationsInput | string
+  sampleType?: Prisma.EnumSampleTypeFieldUpdateOperationsInput | $Enums.SampleType
+  ppsVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  owiId?: Prisma.StringFieldUpdateOperationsInput | string
+  owi?: Prisma.StringFieldUpdateOperationsInput | string
+  rackId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  qcStatus?: Prisma.EnumInternalQcStatusFieldUpdateOperationsInput | $Enums.InternalQcStatus
+  isApproved?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isLocked?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dispatchDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  receivedDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.EnumCustomerSampleStatusFieldUpdateOperationsInput | $Enums.CustomerSampleStatus
+  reasonCategory?: Prisma.NullableEnumReasonCategoryFieldUpdateOperationsInput | $Enums.ReasonCategory | null
+  remarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
+export type PreProductionSampleUncheckedUpdateWithoutRetentionRecordsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  icnNo?: Prisma.StringFieldUpdateOperationsInput | string
+  sampleType?: Prisma.EnumSampleTypeFieldUpdateOperationsInput | $Enums.SampleType
+  ppsVersion?: Prisma.IntFieldUpdateOperationsInput | number
+  owiId?: Prisma.StringFieldUpdateOperationsInput | string
+  owi?: Prisma.StringFieldUpdateOperationsInput | string
+  rackId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  qcStatus?: Prisma.EnumInternalQcStatusFieldUpdateOperationsInput | $Enums.InternalQcStatus
+  isApproved?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isLocked?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  dispatchDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  receivedDate?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.EnumCustomerSampleStatusFieldUpdateOperationsInput | $Enums.CustomerSampleStatus
+  reasonCategory?: Prisma.NullableEnumReasonCategoryFieldUpdateOperationsInput | $Enums.ReasonCategory | null
+  remarks?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
+
+/**
+ * Count Type PreProductionSampleCountOutputType
+ */
+
+export type PreProductionSampleCountOutputType = {
+  retentionRecords: number
+}
+
+export type PreProductionSampleCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  retentionRecords?: boolean | PreProductionSampleCountOutputTypeCountRetentionRecordsArgs
+}
+
+/**
+ * PreProductionSampleCountOutputType without action
+ */
+export type PreProductionSampleCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the PreProductionSampleCountOutputType
+   */
+  select?: Prisma.PreProductionSampleCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * PreProductionSampleCountOutputType without action
+ */
+export type PreProductionSampleCountOutputTypeCountRetentionRecordsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.PreProductionSampleRetentionWhereInput
+}
 
 
 export type PreProductionSampleSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -649,6 +807,8 @@ export type PreProductionSampleSelect<ExtArgs extends runtime.Types.Extensions.I
   remarks?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  retentionRecords?: boolean | Prisma.PreProductionSample$retentionRecordsArgs<ExtArgs>
+  _count?: boolean | Prisma.PreProductionSampleCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["preProductionSample"]>
 
 export type PreProductionSampleSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -712,10 +872,18 @@ export type PreProductionSampleSelectScalar = {
 }
 
 export type PreProductionSampleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "icnNo" | "sampleType" | "ppsVersion" | "owiId" | "owi" | "rackId" | "qcStatus" | "isApproved" | "isLocked" | "dispatchDate" | "receivedDate" | "status" | "reasonCategory" | "remarks" | "createdAt" | "updatedAt", ExtArgs["result"]["preProductionSample"]>
+export type PreProductionSampleInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  retentionRecords?: boolean | Prisma.PreProductionSample$retentionRecordsArgs<ExtArgs>
+  _count?: boolean | Prisma.PreProductionSampleCountOutputTypeDefaultArgs<ExtArgs>
+}
+export type PreProductionSampleIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
+export type PreProductionSampleIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
 
 export type $PreProductionSamplePayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "PreProductionSample"
-  objects: {}
+  objects: {
+    retentionRecords: Prisma.$PreProductionSampleRetentionPayload<ExtArgs>[]
+  }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
     icnNo: string
@@ -723,7 +891,7 @@ export type $PreProductionSamplePayload<ExtArgs extends runtime.Types.Extensions
     ppsVersion: number
     owiId: string
     owi: string
-    rackId: string
+    rackId: string | null
     qcStatus: $Enums.InternalQcStatus
     isApproved: boolean
     isLocked: boolean
@@ -1128,6 +1296,7 @@ readonly fields: PreProductionSampleFieldRefs;
  */
 export interface Prisma__PreProductionSampleClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  retentionRecords<T extends Prisma.PreProductionSample$retentionRecordsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.PreProductionSample$retentionRecordsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$PreProductionSampleRetentionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1191,6 +1360,10 @@ export type PreProductionSampleFindUniqueArgs<ExtArgs extends runtime.Types.Exte
    */
   omit?: Prisma.PreProductionSampleOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleInclude<ExtArgs> | null
+  /**
    * Filter, which PreProductionSample to fetch.
    */
   where: Prisma.PreProductionSampleWhereUniqueInput
@@ -1209,6 +1382,10 @@ export type PreProductionSampleFindUniqueOrThrowArgs<ExtArgs extends runtime.Typ
    */
   omit?: Prisma.PreProductionSampleOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleInclude<ExtArgs> | null
+  /**
    * Filter, which PreProductionSample to fetch.
    */
   where: Prisma.PreProductionSampleWhereUniqueInput
@@ -1226,6 +1403,10 @@ export type PreProductionSampleFindFirstArgs<ExtArgs extends runtime.Types.Exten
    * Omit specific fields from the PreProductionSample
    */
   omit?: Prisma.PreProductionSampleOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleInclude<ExtArgs> | null
   /**
    * Filter, which PreProductionSample to fetch.
    */
@@ -1275,6 +1456,10 @@ export type PreProductionSampleFindFirstOrThrowArgs<ExtArgs extends runtime.Type
    */
   omit?: Prisma.PreProductionSampleOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleInclude<ExtArgs> | null
+  /**
    * Filter, which PreProductionSample to fetch.
    */
   where?: Prisma.PreProductionSampleWhereInput
@@ -1322,6 +1507,10 @@ export type PreProductionSampleFindManyArgs<ExtArgs extends runtime.Types.Extens
    * Omit specific fields from the PreProductionSample
    */
   omit?: Prisma.PreProductionSampleOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleInclude<ExtArgs> | null
   /**
    * Filter, which PreProductionSamples to fetch.
    */
@@ -1371,6 +1560,10 @@ export type PreProductionSampleCreateArgs<ExtArgs extends runtime.Types.Extensio
    */
   omit?: Prisma.PreProductionSampleOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleInclude<ExtArgs> | null
+  /**
    * The data needed to create a PreProductionSample.
    */
   data: Prisma.XOR<Prisma.PreProductionSampleCreateInput, Prisma.PreProductionSampleUncheckedCreateInput>
@@ -1418,6 +1611,10 @@ export type PreProductionSampleUpdateArgs<ExtArgs extends runtime.Types.Extensio
    * Omit specific fields from the PreProductionSample
    */
   omit?: Prisma.PreProductionSampleOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleInclude<ExtArgs> | null
   /**
    * The data needed to update a PreProductionSample.
    */
@@ -1485,6 +1682,10 @@ export type PreProductionSampleUpsertArgs<ExtArgs extends runtime.Types.Extensio
    */
   omit?: Prisma.PreProductionSampleOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleInclude<ExtArgs> | null
+  /**
    * The filter to search for the PreProductionSample to update in case it exists.
    */
   where: Prisma.PreProductionSampleWhereUniqueInput
@@ -1511,6 +1712,10 @@ export type PreProductionSampleDeleteArgs<ExtArgs extends runtime.Types.Extensio
    */
   omit?: Prisma.PreProductionSampleOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleInclude<ExtArgs> | null
+  /**
    * Filter which PreProductionSample to delete.
    */
   where: Prisma.PreProductionSampleWhereUniqueInput
@@ -1531,6 +1736,30 @@ export type PreProductionSampleDeleteManyArgs<ExtArgs extends runtime.Types.Exte
 }
 
 /**
+ * PreProductionSample.retentionRecords
+ */
+export type PreProductionSample$retentionRecordsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the PreProductionSampleRetention
+   */
+  select?: Prisma.PreProductionSampleRetentionSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the PreProductionSampleRetention
+   */
+  omit?: Prisma.PreProductionSampleRetentionOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleRetentionInclude<ExtArgs> | null
+  where?: Prisma.PreProductionSampleRetentionWhereInput
+  orderBy?: Prisma.PreProductionSampleRetentionOrderByWithRelationInput | Prisma.PreProductionSampleRetentionOrderByWithRelationInput[]
+  cursor?: Prisma.PreProductionSampleRetentionWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.PreProductionSampleRetentionScalarFieldEnum | Prisma.PreProductionSampleRetentionScalarFieldEnum[]
+}
+
+/**
  * PreProductionSample without action
  */
 export type PreProductionSampleDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1542,4 +1771,8 @@ export type PreProductionSampleDefaultArgs<ExtArgs extends runtime.Types.Extensi
    * Omit specific fields from the PreProductionSample
    */
   omit?: Prisma.PreProductionSampleOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.PreProductionSampleInclude<ExtArgs> | null
 }

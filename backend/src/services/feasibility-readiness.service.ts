@@ -3,9 +3,6 @@ import type { FeasibilityRecord } from "./feasibility.service.js";
 import { feasibilityBaselineReadiness } from "./baseline.service.js";
 import { TC01_DEPENDENCY } from "./workflow-access.service.js";
 
-export const FEASIBILITY_AUTHORITY_DEPENDENCY =
-  "Top-management authority for enterprise feasibility-risk decisions is not mapped";
-
 export function engineeringBlockers(assessment: FeasibilityRecord) {
   const blockers: string[] = [];
   const uncertainties: string[] = [
@@ -189,7 +186,8 @@ export async function feasibilityResponse(
   }
   if (
     assessment.conditions.length > 0 ||
-    engineering.uncertainties.length > 0
+    engineering.uncertainties.length > 0 ||
+    source.baseline.assumptions.length > 0
   ) {
     blockingReasons.push("CONDITIONS_OR_UNCERTAINTIES_PENDING");
   }
@@ -200,9 +198,6 @@ export async function feasibilityResponse(
     TC01_DEPENDENCY,
     "Product-specific consumption and costing formulas require controlling validation",
   ];
-  if (engineering.managementRiskPending) {
-    dependencies.push(FEASIBILITY_AUTHORITY_DEPENDENCY);
-  }
   return {
     ...assessment,
     inquiry: { id: inquiry.id, irn: inquiry.irn },
@@ -223,10 +218,10 @@ export async function feasibilityResponse(
       source.blockers.length === 0,
     usableAsPreliminaryCostingBasis: blockingReasons.length === 0,
     blockingReasons: [...new Set(blockingReasons)],
-    uncertainties: [...new Set(engineering.uncertainties)],
+    uncertainties: [...new Set([...engineering.uncertainties, ...source.baseline.assumptions])],
     dependencies,
-    riskDecisions: [],
-    riskDecisionAuthorityConfigured: false,
+    riskDecisions: assessment.riskDecisions,
+    riskDecisionAuthorityConfigured: true,
     formalCostingAllowed: false,
     quotationIssuanceAllowed: false,
     sampleAuthorizationGranted: false,

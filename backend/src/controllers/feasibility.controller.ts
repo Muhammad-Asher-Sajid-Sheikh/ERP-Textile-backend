@@ -104,15 +104,15 @@ export const revise = asyncHandler(async (req, res) => {
     .json(new ApiResponse(201, assessment, "Feasibility revision created"));
 });
 
-export const riskDecision = asyncHandler(async (req, _res) => {
+export const riskDecision = asyncHandler(async (req, res) => {
   const params = input.feasibilityParams.parse(req.params);
   const body = input.feasibilityRiskDecisionInput.parse(req.body);
   const currentUser = context(req);
-  // Authority is currently unresolved; the service validates scope and returns a controlled conflict.
-  await feasibility.decideFeasibilityRisk(
+  const decision = await feasibility.decideFeasibilityRisk(
     params.id,
     params.feasibilityId,
     body,
     currentUser,
   );
+  res.status(201).json(new ApiResponse(201, decision, "Feasibility risk decision recorded"));
 });

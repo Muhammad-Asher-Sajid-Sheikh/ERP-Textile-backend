@@ -1,0 +1,9 @@
+import { z } from "zod";
+import { text, uuid } from "./common.validator.js";
+const qty = z.string().regex(/^\d+(?:\.\d{1,12})?$/).refine((v) => Number(v) > 0);
+const nonnegative = z.string().regex(/^\d+(?:\.\d{1,12})?$/);
+export const lineQuery = z.strictObject({ erpOrderLineId: uuid.optional() });
+export const scheduleInput = z.strictObject({ gateCId: uuid, article: text.max(200), operation: text.max(160), stageCode: text.max(120), plannedQuantity: qty, quantityUnit: text.max(60), plannedStartAt: z.iso.datetime({ offset: true }).transform((v) => new Date(v)), plannedEndAt: z.iso.datetime({ offset: true }).transform((v) => new Date(v)), sourceReference: text.max(500) });
+export const stageTransactionInput = z.strictObject({ gateCId: uuid, scheduleId: uuid.optional(), article: text.max(200), operation: text.max(160), stageCode: text.max(120), inputQuantity: qty, inputUnit: text.max(60), outputQuantity: qty, outputUnit: text.max(60), lossQuantity: nonnegative, lossUnit: text.max(60), rejectedQuantity: nonnegative, rejectedUnit: text.max(60), reworkQuantity: nonnegative, reworkUnit: text.max(60), exceptionNotes: z.string().trim().max(2000).nullable().optional(), sourceReference: text.max(500), occurredAt: z.iso.datetime({ offset: true }).transform((v) => new Date(v)) });
+export const processorMovementInput = z.strictObject({ gateCId: uuid, processor: text.max(200), article: text.max(200), operation: text.max(160), stageCode: text.max(120), movementType: z.enum(["SENT", "RETURNED"]), quantity: qty, quantityUnit: text.max(60), sourceReference: text.max(500), occurredAt: z.iso.datetime({ offset: true }).transform((v) => new Date(v)) });
+export const reconciliationInput = z.strictObject({ processor: text.max(200), article: text.max(200), operation: text.max(160), stageCode: text.max(120), processorBalance: nonnegative, quantityUnit: text.max(60), sourceReference: text.max(500), notes: text.max(2000) });

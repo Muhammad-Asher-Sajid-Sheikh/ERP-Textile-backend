@@ -1,0 +1,14 @@
+import { Router } from "express";
+import { checktoken } from "../middleware/auth.middleware.js";
+import { checkApproved, requireRole } from "../middleware/rbac.middleware.js";
+import * as c from "../controllers/final-packing.controller.js";
+const router = Router();
+router.use(checktoken, checkApproved);
+router.post("/order-lines/:lineId/final-checks", requireRole("PRODUCTION"), c.check);
+router.post("/order-lines/:lineId/packing-profiles", requireRole("PRODUCTION"), c.profile);
+router.post("/order-lines/:lineId/cartons", requireRole("PRODUCTION"), c.carton);
+router.get("/order-lines/:lineId/ppl", requireRole("PRODUCTION", "MERCHANDISE", "MANAGEMENT"), c.ppl);
+router.post("/order-lines/:lineId/qa-cases", requireRole("PRODUCTION"), c.qaCase);
+router.post("/qa-cases/:caseId/disposition", requireRole("PRODUCTION"), c.qaDisposition);
+router.get("/order-lines/:lineId/shipment-readiness", requireRole("PRODUCTION", "MERCHANDISE", "MANAGEMENT"), c.shipmentReadiness);
+export default router;

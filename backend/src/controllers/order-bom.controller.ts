@@ -1,0 +1,16 @@
+import type { Request } from "express";
+import { actor } from "../middleware/auth.middleware.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import * as input from "../validators/order-bom.validator.js";
+import * as bom from "../services/order-bom.service.js";
+function context(req: Request) { const user = actor(req); return { actorId: user.id, role: user.role, department: user.department, requestId: req.correlationId }; }
+export const create = asyncHandler(async (req, res) => { const { lineId } = input.lineParams.parse(req.params); res.status(201).json(new ApiResponse(201, await bom.createVersion(lineId, input.createBomInput.parse(req.body), context(req)), "WF-13 BOM version created for review")); });
+export const list = asyncHandler(async (req, res) => { const { lineId } = input.lineParams.parse(req.params); res.json(new ApiResponse(200, await bom.getByLine(lineId), "WF-13 BOM versions retrieved")); });
+export const get = asyncHandler(async (req, res) => { const { versionId } = input.versionParams.parse(req.params); res.json(new ApiResponse(200, await bom.get(versionId), "WF-13 BOM version retrieved")); });
+export const technical = asyncHandler(async (req, res) => { const { versionId } = input.versionParams.parse(req.params); const body = input.technicalInput.parse(req.body); res.json(new ApiResponse(200, await bom.technicalReview(versionId, body.expectedVersion, body.routeVerified, body.reason, context(req)), "WF-13 route technical validation recorded")); });
+export const confirmSpecification = asyncHandler(async (req, res) => { const { versionId } = input.versionParams.parse(req.params); const body = input.specificationConfirmationInput.parse(req.body); res.json(new ApiResponse(200, await bom.confirmSpecification(versionId, body.expectedVersion, body.specificationUnchanged, body.reason, context(req)), "WF-13 Merchandising specification confirmation recorded")); });
+export const financial = asyncHandler(async (req, res) => { const { versionId } = input.versionParams.parse(req.params); const body = input.financialInput.parse(req.body); res.json(new ApiResponse(200, await bom.financialReview(versionId, body.expectedVersion, body.reason, context(req)), "WF-13 financial review recorded")); });
+export const approve = asyncHandler(async (req, res) => { const { versionId } = input.versionParams.parse(req.params); const body = input.approvalInput.parse(req.body); res.json(new ApiResponse(200, await bom.managementApprove(versionId, body.expectedVersion, body.scope, body.reason, context(req)), "WF-13 management decision recorded; this does not authorize bulk purchasing")); });
+export const batch = asyncHandler(async (req, res) => { const { versionId } = input.versionParams.parse(req.params); res.status(201).json(new ApiResponse(201, await bom.recordFirstBatch(versionId, input.batchInput.parse(req.body), context(req)), "WF-13 controlled first-batch actuals recorded")); });
+export const custody = asyncHandler(async (req, res) => { const { versionId } = input.versionParams.parse(req.params); res.status(201).json(new ApiResponse(201, await bom.recordCustody(versionId, input.custodyInput.parse(req.body).rows, context(req)), "WF-13 immutable custody snapshot recorded")); });

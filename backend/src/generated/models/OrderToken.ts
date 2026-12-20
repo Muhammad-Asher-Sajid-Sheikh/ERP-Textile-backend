@@ -9,8 +9,8 @@
  * 🟢 You can import this file directly.
  */
 import type * as runtime from "@prisma/client/runtime/client"
-import type * as $Enums from "../enums"
-import type * as Prisma from "../internal/prismaNamespace"
+import type * as $Enums from "../enums.js"
+import type * as Prisma from "../internal/prismaNamespace.js"
 
 /**
  * Model OrderToken
@@ -166,12 +166,16 @@ export type OrderTokenWhereInput = {
   id?: Prisma.StringFilter<"OrderToken"> | string
   createdAt?: Prisma.DateTimeFilter<"OrderToken"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"OrderToken"> | Date | string
+  productFamilies?: Prisma.ProductFamilyListRelationFilter
+  products?: Prisma.ProductsListRelationFilter
 }
 
 export type OrderTokenOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  productFamilies?: Prisma.ProductFamilyOrderByRelationAggregateInput
+  products?: Prisma.ProductsOrderByRelationAggregateInput
 }
 
 export type OrderTokenWhereUniqueInput = Prisma.AtLeast<{
@@ -181,6 +185,8 @@ export type OrderTokenWhereUniqueInput = Prisma.AtLeast<{
   NOT?: Prisma.OrderTokenWhereInput | Prisma.OrderTokenWhereInput[]
   createdAt?: Prisma.DateTimeFilter<"OrderToken"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"OrderToken"> | Date | string
+  productFamilies?: Prisma.ProductFamilyListRelationFilter
+  products?: Prisma.ProductsListRelationFilter
 }, "id">
 
 export type OrderTokenOrderByWithAggregationInput = {
@@ -205,24 +211,32 @@ export type OrderTokenCreateInput = {
   id?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  productFamilies?: Prisma.ProductFamilyCreateNestedManyWithoutOrderInput
+  products?: Prisma.ProductsCreateNestedManyWithoutOrderInput
 }
 
 export type OrderTokenUncheckedCreateInput = {
   id?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  productFamilies?: Prisma.ProductFamilyUncheckedCreateNestedManyWithoutOrderInput
+  products?: Prisma.ProductsUncheckedCreateNestedManyWithoutOrderInput
 }
 
 export type OrderTokenUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  productFamilies?: Prisma.ProductFamilyUpdateManyWithoutOrderNestedInput
+  products?: Prisma.ProductsUpdateManyWithoutOrderNestedInput
 }
 
 export type OrderTokenUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  productFamilies?: Prisma.ProductFamilyUncheckedUpdateManyWithoutOrderNestedInput
+  products?: Prisma.ProductsUncheckedUpdateManyWithoutOrderNestedInput
 }
 
 export type OrderTokenCreateManyInput = {
@@ -261,12 +275,174 @@ export type OrderTokenMinOrderByAggregateInput = {
   updatedAt?: Prisma.SortOrder
 }
 
+export type OrderTokenScalarRelationFilter = {
+  is?: Prisma.OrderTokenWhereInput
+  isNot?: Prisma.OrderTokenWhereInput
+}
+
+export type OrderTokenCreateNestedOneWithoutProductFamiliesInput = {
+  create?: Prisma.XOR<Prisma.OrderTokenCreateWithoutProductFamiliesInput, Prisma.OrderTokenUncheckedCreateWithoutProductFamiliesInput>
+  connectOrCreate?: Prisma.OrderTokenCreateOrConnectWithoutProductFamiliesInput
+  connect?: Prisma.OrderTokenWhereUniqueInput
+}
+
+export type OrderTokenUpdateOneRequiredWithoutProductFamiliesNestedInput = {
+  create?: Prisma.XOR<Prisma.OrderTokenCreateWithoutProductFamiliesInput, Prisma.OrderTokenUncheckedCreateWithoutProductFamiliesInput>
+  connectOrCreate?: Prisma.OrderTokenCreateOrConnectWithoutProductFamiliesInput
+  upsert?: Prisma.OrderTokenUpsertWithoutProductFamiliesInput
+  connect?: Prisma.OrderTokenWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.OrderTokenUpdateToOneWithWhereWithoutProductFamiliesInput, Prisma.OrderTokenUpdateWithoutProductFamiliesInput>, Prisma.OrderTokenUncheckedUpdateWithoutProductFamiliesInput>
+}
+
+export type OrderTokenCreateNestedOneWithoutProductsInput = {
+  create?: Prisma.XOR<Prisma.OrderTokenCreateWithoutProductsInput, Prisma.OrderTokenUncheckedCreateWithoutProductsInput>
+  connectOrCreate?: Prisma.OrderTokenCreateOrConnectWithoutProductsInput
+  connect?: Prisma.OrderTokenWhereUniqueInput
+}
+
+export type OrderTokenUpdateOneRequiredWithoutProductsNestedInput = {
+  create?: Prisma.XOR<Prisma.OrderTokenCreateWithoutProductsInput, Prisma.OrderTokenUncheckedCreateWithoutProductsInput>
+  connectOrCreate?: Prisma.OrderTokenCreateOrConnectWithoutProductsInput
+  upsert?: Prisma.OrderTokenUpsertWithoutProductsInput
+  connect?: Prisma.OrderTokenWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.OrderTokenUpdateToOneWithWhereWithoutProductsInput, Prisma.OrderTokenUpdateWithoutProductsInput>, Prisma.OrderTokenUncheckedUpdateWithoutProductsInput>
+}
+
+export type OrderTokenCreateWithoutProductFamiliesInput = {
+  id?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  products?: Prisma.ProductsCreateNestedManyWithoutOrderInput
+}
+
+export type OrderTokenUncheckedCreateWithoutProductFamiliesInput = {
+  id?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  products?: Prisma.ProductsUncheckedCreateNestedManyWithoutOrderInput
+}
+
+export type OrderTokenCreateOrConnectWithoutProductFamiliesInput = {
+  where: Prisma.OrderTokenWhereUniqueInput
+  create: Prisma.XOR<Prisma.OrderTokenCreateWithoutProductFamiliesInput, Prisma.OrderTokenUncheckedCreateWithoutProductFamiliesInput>
+}
+
+export type OrderTokenUpsertWithoutProductFamiliesInput = {
+  update: Prisma.XOR<Prisma.OrderTokenUpdateWithoutProductFamiliesInput, Prisma.OrderTokenUncheckedUpdateWithoutProductFamiliesInput>
+  create: Prisma.XOR<Prisma.OrderTokenCreateWithoutProductFamiliesInput, Prisma.OrderTokenUncheckedCreateWithoutProductFamiliesInput>
+  where?: Prisma.OrderTokenWhereInput
+}
+
+export type OrderTokenUpdateToOneWithWhereWithoutProductFamiliesInput = {
+  where?: Prisma.OrderTokenWhereInput
+  data: Prisma.XOR<Prisma.OrderTokenUpdateWithoutProductFamiliesInput, Prisma.OrderTokenUncheckedUpdateWithoutProductFamiliesInput>
+}
+
+export type OrderTokenUpdateWithoutProductFamiliesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  products?: Prisma.ProductsUpdateManyWithoutOrderNestedInput
+}
+
+export type OrderTokenUncheckedUpdateWithoutProductFamiliesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  products?: Prisma.ProductsUncheckedUpdateManyWithoutOrderNestedInput
+}
+
+export type OrderTokenCreateWithoutProductsInput = {
+  id?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  productFamilies?: Prisma.ProductFamilyCreateNestedManyWithoutOrderInput
+}
+
+export type OrderTokenUncheckedCreateWithoutProductsInput = {
+  id?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  productFamilies?: Prisma.ProductFamilyUncheckedCreateNestedManyWithoutOrderInput
+}
+
+export type OrderTokenCreateOrConnectWithoutProductsInput = {
+  where: Prisma.OrderTokenWhereUniqueInput
+  create: Prisma.XOR<Prisma.OrderTokenCreateWithoutProductsInput, Prisma.OrderTokenUncheckedCreateWithoutProductsInput>
+}
+
+export type OrderTokenUpsertWithoutProductsInput = {
+  update: Prisma.XOR<Prisma.OrderTokenUpdateWithoutProductsInput, Prisma.OrderTokenUncheckedUpdateWithoutProductsInput>
+  create: Prisma.XOR<Prisma.OrderTokenCreateWithoutProductsInput, Prisma.OrderTokenUncheckedCreateWithoutProductsInput>
+  where?: Prisma.OrderTokenWhereInput
+}
+
+export type OrderTokenUpdateToOneWithWhereWithoutProductsInput = {
+  where?: Prisma.OrderTokenWhereInput
+  data: Prisma.XOR<Prisma.OrderTokenUpdateWithoutProductsInput, Prisma.OrderTokenUncheckedUpdateWithoutProductsInput>
+}
+
+export type OrderTokenUpdateWithoutProductsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  productFamilies?: Prisma.ProductFamilyUpdateManyWithoutOrderNestedInput
+}
+
+export type OrderTokenUncheckedUpdateWithoutProductsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  productFamilies?: Prisma.ProductFamilyUncheckedUpdateManyWithoutOrderNestedInput
+}
+
+
+/**
+ * Count Type OrderTokenCountOutputType
+ */
+
+export type OrderTokenCountOutputType = {
+  productFamilies: number
+  products: number
+}
+
+export type OrderTokenCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  productFamilies?: boolean | OrderTokenCountOutputTypeCountProductFamiliesArgs
+  products?: boolean | OrderTokenCountOutputTypeCountProductsArgs
+}
+
+/**
+ * OrderTokenCountOutputType without action
+ */
+export type OrderTokenCountOutputTypeDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the OrderTokenCountOutputType
+   */
+  select?: Prisma.OrderTokenCountOutputTypeSelect<ExtArgs> | null
+}
+
+/**
+ * OrderTokenCountOutputType without action
+ */
+export type OrderTokenCountOutputTypeCountProductFamiliesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ProductFamilyWhereInput
+}
+
+/**
+ * OrderTokenCountOutputType without action
+ */
+export type OrderTokenCountOutputTypeCountProductsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ProductsWhereInput
+}
 
 
 export type OrderTokenSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  productFamilies?: boolean | Prisma.OrderToken$productFamiliesArgs<ExtArgs>
+  products?: boolean | Prisma.OrderToken$productsArgs<ExtArgs>
+  _count?: boolean | Prisma.OrderTokenCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["orderToken"]>
 
 export type OrderTokenSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -288,10 +464,20 @@ export type OrderTokenSelectScalar = {
 }
 
 export type OrderTokenOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "createdAt" | "updatedAt", ExtArgs["result"]["orderToken"]>
+export type OrderTokenInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  productFamilies?: boolean | Prisma.OrderToken$productFamiliesArgs<ExtArgs>
+  products?: boolean | Prisma.OrderToken$productsArgs<ExtArgs>
+  _count?: boolean | Prisma.OrderTokenCountOutputTypeDefaultArgs<ExtArgs>
+}
+export type OrderTokenIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
+export type OrderTokenIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
 
 export type $OrderTokenPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "OrderToken"
-  objects: {}
+  objects: {
+    productFamilies: Prisma.$ProductFamilyPayload<ExtArgs>[]
+    products: Prisma.$ProductsPayload<ExtArgs>[]
+  }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
     createdAt: Date
@@ -690,6 +876,8 @@ readonly fields: OrderTokenFieldRefs;
  */
 export interface Prisma__OrderTokenClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
+  productFamilies<T extends Prisma.OrderToken$productFamiliesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.OrderToken$productFamiliesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProductFamilyPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  products<T extends Prisma.OrderToken$productsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.OrderToken$productsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ProductsPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -739,6 +927,10 @@ export type OrderTokenFindUniqueArgs<ExtArgs extends runtime.Types.Extensions.In
    */
   omit?: Prisma.OrderTokenOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderTokenInclude<ExtArgs> | null
+  /**
    * Filter, which OrderToken to fetch.
    */
   where: Prisma.OrderTokenWhereUniqueInput
@@ -757,6 +949,10 @@ export type OrderTokenFindUniqueOrThrowArgs<ExtArgs extends runtime.Types.Extens
    */
   omit?: Prisma.OrderTokenOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderTokenInclude<ExtArgs> | null
+  /**
    * Filter, which OrderToken to fetch.
    */
   where: Prisma.OrderTokenWhereUniqueInput
@@ -774,6 +970,10 @@ export type OrderTokenFindFirstArgs<ExtArgs extends runtime.Types.Extensions.Int
    * Omit specific fields from the OrderToken
    */
   omit?: Prisma.OrderTokenOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderTokenInclude<ExtArgs> | null
   /**
    * Filter, which OrderToken to fetch.
    */
@@ -823,6 +1023,10 @@ export type OrderTokenFindFirstOrThrowArgs<ExtArgs extends runtime.Types.Extensi
    */
   omit?: Prisma.OrderTokenOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderTokenInclude<ExtArgs> | null
+  /**
    * Filter, which OrderToken to fetch.
    */
   where?: Prisma.OrderTokenWhereInput
@@ -870,6 +1074,10 @@ export type OrderTokenFindManyArgs<ExtArgs extends runtime.Types.Extensions.Inte
    * Omit specific fields from the OrderToken
    */
   omit?: Prisma.OrderTokenOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderTokenInclude<ExtArgs> | null
   /**
    * Filter, which OrderTokens to fetch.
    */
@@ -919,6 +1127,10 @@ export type OrderTokenCreateArgs<ExtArgs extends runtime.Types.Extensions.Intern
    */
   omit?: Prisma.OrderTokenOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderTokenInclude<ExtArgs> | null
+  /**
    * The data needed to create a OrderToken.
    */
   data?: Prisma.XOR<Prisma.OrderTokenCreateInput, Prisma.OrderTokenUncheckedCreateInput>
@@ -966,6 +1178,10 @@ export type OrderTokenUpdateArgs<ExtArgs extends runtime.Types.Extensions.Intern
    * Omit specific fields from the OrderToken
    */
   omit?: Prisma.OrderTokenOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderTokenInclude<ExtArgs> | null
   /**
    * The data needed to update a OrderToken.
    */
@@ -1033,6 +1249,10 @@ export type OrderTokenUpsertArgs<ExtArgs extends runtime.Types.Extensions.Intern
    */
   omit?: Prisma.OrderTokenOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderTokenInclude<ExtArgs> | null
+  /**
    * The filter to search for the OrderToken to update in case it exists.
    */
   where: Prisma.OrderTokenWhereUniqueInput
@@ -1059,6 +1279,10 @@ export type OrderTokenDeleteArgs<ExtArgs extends runtime.Types.Extensions.Intern
    */
   omit?: Prisma.OrderTokenOmit<ExtArgs> | null
   /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderTokenInclude<ExtArgs> | null
+  /**
    * Filter which OrderToken to delete.
    */
   where: Prisma.OrderTokenWhereUniqueInput
@@ -1079,6 +1303,54 @@ export type OrderTokenDeleteManyArgs<ExtArgs extends runtime.Types.Extensions.In
 }
 
 /**
+ * OrderToken.productFamilies
+ */
+export type OrderToken$productFamiliesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ProductFamily
+   */
+  select?: Prisma.ProductFamilySelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ProductFamily
+   */
+  omit?: Prisma.ProductFamilyOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProductFamilyInclude<ExtArgs> | null
+  where?: Prisma.ProductFamilyWhereInput
+  orderBy?: Prisma.ProductFamilyOrderByWithRelationInput | Prisma.ProductFamilyOrderByWithRelationInput[]
+  cursor?: Prisma.ProductFamilyWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ProductFamilyScalarFieldEnum | Prisma.ProductFamilyScalarFieldEnum[]
+}
+
+/**
+ * OrderToken.products
+ */
+export type OrderToken$productsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Products
+   */
+  select?: Prisma.ProductsSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Products
+   */
+  omit?: Prisma.ProductsOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ProductsInclude<ExtArgs> | null
+  where?: Prisma.ProductsWhereInput
+  orderBy?: Prisma.ProductsOrderByWithRelationInput | Prisma.ProductsOrderByWithRelationInput[]
+  cursor?: Prisma.ProductsWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ProductsScalarFieldEnum | Prisma.ProductsScalarFieldEnum[]
+}
+
+/**
  * OrderToken without action
  */
 export type OrderTokenDefaultArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1090,4 +1362,8 @@ export type OrderTokenDefaultArgs<ExtArgs extends runtime.Types.Extensions.Inter
    * Omit specific fields from the OrderToken
    */
   omit?: Prisma.OrderTokenOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderTokenInclude<ExtArgs> | null
 }

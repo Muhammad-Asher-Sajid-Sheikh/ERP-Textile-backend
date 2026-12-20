@@ -19,6 +19,7 @@ enum Role {
   PRODUCTION
   MERCHANDISE
   MARKETING
+  ACCOUNTS
 }
 
 enum AccountStatus {
@@ -47,9 +48,21 @@ enum AuditActionType {
 }
 
 model User {
+  estimatedCostSheets EstimatedCostSheet[]
+  ecsVersionsCreated EcsVersion[] @relation("EcsCreator")
+  ecsVersionsPrepared EcsVersion[] @relation("EcsPreparer")
+  ecsRatesReviewed EcsCostItem[] @relation("EcsRateReviewer")
+  ecsApprovalsSubmitted EcsCommercialApproval[] @relation("EcsApprovalSubmitter")
+  ecsApprovalsReviewed EcsCommercialApproval[] @relation("EcsApprovalReviewer")
+  quotationsCreated Quotation[] @relation("QuotationCreator")
+  purchaseOrdersRegistered PurchaseOrder[] @relation("PurchaseOrderRegistrar")
+  quotationVersionsCreated QuotationVersion[] @relation("QuotationVersionCreator")
+  negotiationEntriesCreated QuotationNegotiationEntry[] @relation("QuotationNegotiationActor")
   feasibilitiesCreated FeasibilityAssessment[] @relation("FeasibilityCreator")
   feasibilitiesAssigned FeasibilityAssessment[] @relation("FeasibilityReviewer")
   feasibilitiesSubmitted FeasibilityAssessment[] @relation("FeasibilitySubmitter")
+  feasibilityRiskDecisionsApproved FeasibilityRiskDecision[] @relation("FeasibilityRiskApprover")
+  feasibilityRiskReviews FeasibilityRiskDecision[] @relation("FeasibilityRiskTechnicalReviewer")
   technicalReviewsSubmitted InquiryTechnicalReview[] @relation("ReviewSubmitter")
   id                        String                   @id @default(uuid())
   email                     String                   @unique
@@ -168,7 +181,7 @@ model PreProductionSample {
   owiId           String
   owi             String  //OrderWorkingInstruction @relation(fields: [owiId], references: [id])
 
-  rackId          String               // Storage rack reference (e.g., "1", "R-02")
+  rackId          String?              // Legacy storage locator; new retention uses immutable retention records
   qcStatus        InternalQcStatus     @default(PENDING)
   isApproved      Boolean              @default(false) // Internal Management Sign-off
   isLocked        Boolean              @default(false)
@@ -179,13 +192,34 @@ model PreProductionSample {
   status          CustomerSampleStatus @default(PENDING) // Customer Feedback Status
   reasonCategory  ReasonCategory?
   remarks         String?              @db.Text
+  retentionRecords PreProductionSampleRetention[]
+  wf14GateB       Wf14GateB[]
 
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
 
   @@index([icnNo])
   @@index([owiId])
+  @@unique([icnNo, owiId, ppsVersion])
   @@map("pre_production_samples")
+}
+
+model PreProductionSampleRetention {
+  id                 String @id @default(uuid())
+  ppsId              String
+  pps                PreProductionSample @relation(fields: [ppsId], references: [id], onDelete: Restrict)
+  sampleCode         String
+  rackLocation       String
+  custodianId        String
+  markingNotes       String?
+  photographRefs     String[]
+  retainedAt         DateTime @default(now())
+  isActive           Boolean @default(true)
+  supersededReason   String?
+  createdById        String
+  createdAt          DateTime @default(now())
+  @@index([rackLocation, isActive])
+  @@index([ppsId, retainedAt])
 }
 
 
@@ -535,6 +569,7 @@ model Customer {
   relationships CustomerRelationship[] @relation("CustomerParties")
   relatedTo     CustomerRelationship[] @relation("RelatedParty")
   inquiries     Inquiry[]
+  purchaseOrders PurchaseOrder[]
   sequences     IrnSequence[]
 
   @@index([active, name])
@@ -574,6 +609,8 @@ model IrnSequence {
 }
 
 model Inquiry {
+  estimatedCostSheet EstimatedCostSheet?
+  quotations Quotation[]
   feasibilities FeasibilityAssessment[]
   id                   String                       @id @default(uuid())
   irn                  String                       @unique
@@ -612,6 +649,8 @@ model Inquiry {
   clarifications       CustomerClarification[]
   baselines            RequirementBaselineVersion[]
   provisionalRequests  ProvisionalReviewRequest[]
+  purchaseOrderLines   PurchaseOrderLine[]
+  erpOrderLines        ErpOrderLine[]
 
   @@unique([customerId, irnYear, irnSerial])
   @@index([customerId, createdAt])
@@ -886,6 +925,7 @@ model ClarificationResponse {
 }
 
 model RequirementBaselineVersion {
+  ecsVersions EcsVersion[]
   feasibilities FeasibilityAssessment[]
   @@unique([id, inquiryId])
   sourceFingerprint String
@@ -986,13 +1026,27 @@ enum FeasibilityExecution {
   OUTSOURCED
 }
 
+enum FeasibilityOperationCostingScope {
+  IN_SCOPE
+  INCLUDED_UPSTREAM
+  NOT_APPLICABLE
+}
+
 enum FeasibilityConsumptionBasis {
   FINISHED_DYED_WEIGHT
   FABRIC_WIDTH
   OTHER
 }
 
+enum FeasibilityRiskDecisionStatus {
+  ACCEPTED
+  CONDITIONALLY_ACCEPTED
+  REJECTED
+  RETURNED
+}
+
 model FeasibilityAssessment {
+  ecsVersions EcsVersion[]
   id                   String                     @id @default(uuid())
   inquiryId            String
   inquiry              Inquiry                    @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
@@ -1017,9 +1071,11 @@ model FeasibilityAssessment {
   assumptions          String[]
   uncertainties        String[]
   notes                String?
+  quantityBasis       Json?
   createdAt            DateTime                   @default(now())
   updatedAt            DateTime                   @updatedAt
   articles             FeasibilityArticle[]
+  riskDecisions         FeasibilityRiskDecision[]
 
   @@unique([inquiryId, version])
   @@index([productionReviewerId, submittedAt])
@@ -1028,7 +1084,19 @@ model FeasibilityAssessment {
 }
 
 model FeasibilityArticle {
+  ecsArticles EcsArticle[]
   riskAssessment        String?
+  routeProfile          String?
+  finishedWeightBasis  Json?
+  dimensions           Json?
+  accessories          Json?
+  feasibilityDetails   Json?
+  b3SnapshotId         String?
+  b3Snapshot           TechnicalSpecificationSnapshotReference? @relation("FeasibilityB3", fields: [b3SnapshotId], references: [snapshotId], onDelete: Restrict)
+  b3Revision           Int?
+  b4SnapshotId         String?
+  b4Snapshot           TechnicalSpecificationSnapshotReference? @relation("FeasibilityB4", fields: [b4SnapshotId], references: [snapshotId], onDelete: Restrict)
+  b4Revision           Int?
   id                    String                 @id @default(uuid())
   assessmentId          String
   assessment            FeasibilityAssessment  @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
@@ -1056,6 +1124,7 @@ model FeasibilityArticle {
 }
 
 model FeasibilityMaterial {
+  ecsCostItems EcsCostItem[]
   applicableAdjustments         String[]
   adjustmentApplicabilityReason String?
   id                            String                       @id @default(uuid())
@@ -1090,11 +1159,15 @@ model FeasibilityMaterial {
   technicalAttributes           Json
   assumptions                   String[]
   uncertainties                 String[]
+  specificationDetails          Json?
+  lossAdjustments                Json?
+  processingMinimum              Json?
 
   @@unique([articleId, code])
 }
 
 model FeasibilityProcess {
+  ecsCostItems EcsCostItem[]
   id                    String                @id @default(uuid())
   articleId             String
   article               FeasibilityArticle    @relation(fields: [articleId], references: [id], onDelete: Restrict)
@@ -1107,6 +1180,14 @@ model FeasibilityProcess {
   technicalDetails      String?
   assumptions           String[]
   limitations           String[]
+  routeType             String?
+  sourceReference       String?
+  isVerified            Boolean @default(false)
+  costingScope          FeasibilityOperationCostingScope @default(IN_SCOPE)
+  costingScopeReason    String?
+  quantity              Decimal? @db.Decimal(24, 8)
+  quantityUnit          String?
+  verifiedLosses        Json?
 
   @@unique([articleId, sequence])
 }
@@ -1121,4 +1202,1554 @@ model FeasibilityRisk {
   requiresManagementAcceptance Boolean
 
   @@index([articleId])
+}
+
+model FeasibilityRiskDecision {
+  id                  String                        @id @default(uuid())
+  feasibilityId       String
+  feasibility         FeasibilityAssessment          @relation(fields: [feasibilityId], references: [id], onDelete: Restrict)
+  status              FeasibilityRiskDecisionStatus
+  version             Int
+  riskIds             String[]
+  reason              String
+  conditions          String[]
+  scopeSnapshot       Json
+  mitigationSnapshot  Json
+  evidenceSnapshot    Json
+  assessmentRevision  Int
+  pdPpcReviewerId     String
+  pdPpcReviewer       User                          @relation("FeasibilityRiskTechnicalReviewer", fields: [pdPpcReviewerId], references: [id], onDelete: Restrict)
+  approvedById        String
+  approvedBy          User                          @relation("FeasibilityRiskApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  decidedAt           DateTime                      @default(now())
+  @@index([feasibilityId, decidedAt])
+  @@unique([feasibilityId, version])
+  @@index([approvedById, decidedAt])
+}
+
+enum EcsStatus {
+  DRAFT_DATA_PENDING
+  PRELIMINARY_PROVISIONAL
+  PRICE_DEFERRED
+  READY_FOR_APPROVAL
+  SUPERSEDED
+}
+
+enum EcsCostCategory {
+  YARN
+  FABRIC
+  PROCESSING
+  LABOUR
+  CONFECTION
+  VALUE_ADDITION
+  TRIM_ACCESSORY
+  PACKING
+  OVERHEAD
+  FREIGHT
+  FINANCE
+  RISK_ALLOWANCE
+  OTHER
+}
+
+enum EcsChargingBasis {
+  QUANTITY_RATE
+  FIXED_ORDER
+  PERCENTAGE
+}
+
+enum EcsQuantityBasis {
+  INHERITED_CONSUMPTION
+  INHERITED_QUANTITY
+  EXPLICIT
+}
+
+enum EcsApplicability {
+  CHARGE
+  INCLUDED_IN_OTHER
+  NOT_APPLICABLE
+}
+
+enum EcsRateClassification {
+  UNREVIEWED
+  CURRENT_WORKING
+  HISTORICAL
+  REVALIDATION_REQUIRED
+}
+
+enum EcsCommercialApprovalStatus {
+  PENDING
+  APPROVED
+  APPROVED_WITH_CONDITIONS
+  REVISION_REQUIRED
+  REJECTED
+  MANAGEMENT_EXCEPTION
+}
+
+enum QuotationStatus {
+  DRAFT
+  APPROVED_FOR_ISSUE
+  ISSUED
+  NEGOTIATION
+  REVISED
+  COMMERCIALLY_ACCEPTED_IN_PRINCIPLE
+  DECLINED
+  EXPIRED
+  ON_HOLD
+}
+
+enum QuotationNegotiationOutcome {
+  OPEN
+  PRICE_DISCUSSION
+  TERMS_DISCUSSION
+  ACCEPTED_IN_PRINCIPLE
+  DECLINED
+  DEFERRED
+}
+
+model EstimatedCostSheet {
+  id          String       @id @default(uuid())
+  inquiryId   String       @unique
+  inquiry     Inquiry      @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  createdById String
+  createdBy   User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  versions    EcsVersion[]
+}
+
+model EcsVersion {
+  id                     String                     @id @default(uuid())
+  ecsId                  String
+  ecs                    EstimatedCostSheet         @relation(fields: [ecsId], references: [id], onDelete: Restrict)
+  baselineVersionId      String
+  baselineVersion        RequirementBaselineVersion @relation(fields: [baselineVersionId], references: [id], onDelete: Restrict)
+  feasibilityId          String
+  feasibility            FeasibilityAssessment      @relation(fields: [feasibilityId], references: [id], onDelete: Restrict)
+  version                Int
+  revision               Int                        @default(1)
+  previousVersionId      String?
+  previousVersion        EcsVersion?                @relation("EcsRevision", fields: [previousVersionId], references: [id], onDelete: Restrict)
+  revisions              EcsVersion[]               @relation("EcsRevision")
+  alternativeKey         String
+  alternativeDescription String?
+  status                 EcsStatus                  @default(DRAFT_DATA_PENDING)
+  costingCurrency        String
+  quotationCurrency      String
+  // Number of costing-currency units for one quotation-currency unit.
+  exchangeRate           Decimal?                   @db.Decimal(38, 12)
+  exchangeRateSource     String?
+  exchangeRateDate       DateTime?
+  paymentTerms           String?
+  commercialAssumptions  String[]
+  outstandingConditions  String[]
+  costCoverageNotes      String?
+  notes                  String?
+  changeReason           String
+  dispositionReason      String?
+  preparedAt             DateTime?
+  preparedById           String?
+  preparedBy             User?                      @relation("EcsPreparer", fields: [preparedById], references: [id], onDelete: Restrict)
+  submissionReason       String?
+  createdById            String
+  createdBy              User                       @relation("EcsCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  calculatedRevision     Int?
+  calculatedAt           DateTime?
+  calculationSnapshot    Json?
+  createdAt              DateTime                   @default(now())
+  updatedAt              DateTime                   @updatedAt
+  articles               EcsArticle[]
+  commercialApprovals    EcsCommercialApproval[]
+  quotationVersions     QuotationVersion[]
+  purchaseOrderLines    PurchaseOrderLine[]
+
+  @@unique([ecsId, version])
+  @@index([ecsId, alternativeKey, version])
+  @@index([baselineVersionId])
+  @@index([feasibilityId])
+  @@index([previousVersionId])
+  @@index([createdById])
+  @@index([preparedById])
+}
+
+model EcsCommercialApproval {
+  id                        String                      @id @default(uuid())
+  ecsVersionId              String
+  ecsVersion                EcsVersion                  @relation(fields: [ecsVersionId], references: [id], onDelete: Restrict)
+  ecsRevision               Int
+  quotationVersionId        String?                     @unique
+  quotationVersion          QuotationVersion?           @relation(fields: [quotationVersionId], references: [id], onDelete: Restrict)
+  quotationRevision         Int?
+  status                    EcsCommercialApprovalStatus @default(PENDING)
+  submittedById             String
+  submittedBy               User                        @relation("EcsApprovalSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  submittedAt               DateTime                    @default(now())
+  reviewedById              String?
+  reviewedBy                User?                       @relation("EcsApprovalReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt                DateTime?
+  decisionReason            String?
+  managementNotes           String?
+  submissionReason          String
+  submissionSnapshot        Json
+  incoterm                  String
+  paymentMethod             String
+  priceValidity             DateTime
+  deliveryBasis             String
+  samplingRiskDetails       Json
+  sampleInvestment         Decimal                     @db.Decimal(38, 12)
+  sampleInvestmentCurrency String
+  workingCapitalExposure    Decimal?                    @db.Decimal(38, 12)
+  workingCapitalCurrency   String?
+  workingCapitalBasis      String
+  approvedCurrency          String?
+  approvedCommercialTerms   Json?
+  approvedConditions        String[]                    @default([])
+  exceptionScope            String?
+  exceptionJustification    String?
+  createdAt                 DateTime                    @default(now())
+  updatedAt                 DateTime                    @updatedAt
+  articlePrices             EcsCommercialApprovalArticle[]
+  negotiationLimits         EcsCommercialApprovalLimit[]
+
+  @@index([status, submittedAt])
+  @@index([submittedById, submittedAt])
+  @@index([reviewedById, reviewedAt])
+}
+
+model Quotation {
+  id            String             @id @default(uuid())
+  inquiryId     String
+  inquiry       Inquiry            @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  quotationNumber String           @unique
+  createdById   String
+  createdBy     User               @relation("QuotationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  versions      QuotationVersion[]
+
+  @@index([inquiryId, createdAt])
+}
+
+model QuotationVersion {
+  id                         String                       @id @default(uuid())
+  quotationId                String
+  quotation                  Quotation                    @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+  version                    Int
+  revision                   Int                          @default(1)
+  previousVersionId          String?
+  previousVersion            QuotationVersion?            @relation("QuotationRevision", fields: [previousVersionId], references: [id], onDelete: Restrict)
+  revisions                  QuotationVersion[]           @relation("QuotationRevision")
+  ecsVersionId               String
+  ecsVersion                 EcsVersion                   @relation(fields: [ecsVersionId], references: [id], onDelete: Restrict)
+  status                     QuotationStatus              @default(DRAFT)
+  quotationDate              DateTime                     @default(now())
+  quotationCurrency          String
+  incoterm                   String?
+  freightBasis               String?
+  priceValidity              DateTime?
+  paymentMethod              String?
+  deliveryBasis              String?
+  testingInspection          String?
+  exclusions                 String[]
+  commercialAssumptions      String[]
+  provisionalPrice           Boolean                      @default(false)
+  provisionalAssumptions     String[]
+  revalidationConditions     String[]
+  sampleReferenceBasis       String?
+  packingScope               String?
+  changeReason               String?
+  issueDate                  DateTime?
+  issueEvidence              String?
+  customerOutcomeAt          DateTime?
+  customerOutcomeNotes       String?
+  createdById                String
+  createdBy                  User                         @relation("QuotationVersionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime                     @updatedAt
+  articles                   QuotationArticle[]
+  negotiationEntries         QuotationNegotiationEntry[]
+  commercialApproval         EcsCommercialApproval?
+  purchaseOrderLines         PurchaseOrderLine[]
+
+  @@unique([quotationId, version])
+  @@index([ecsVersionId])
+  @@index([status, priceValidity])
+}
+
+model QuotationArticle {
+  id                   String           @id @default(uuid())
+  quotationVersionId   String
+  quotationVersion     QuotationVersion @relation(fields: [quotationVersionId], references: [id], onDelete: Restrict)
+  ecsArticleId         String
+  ecsArticle           EcsArticle       @relation(fields: [ecsArticleId], references: [id], onDelete: Restrict)
+  articleCode          String
+  productName          String
+  quantity             Decimal?         @db.Decimal(38, 12)
+  quantityUnit         String?
+  minimumOrderQuantity Decimal?         @db.Decimal(38, 12)
+  unitPrice            Decimal?         @db.Decimal(38, 12)
+  currency             String
+  specificationBasis   Json
+  sampleReferenceBasis String?
+  packingScope         String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  @@unique([quotationVersionId, ecsArticleId])
+  @@index([ecsArticleId])
+}
+
+model QuotationNegotiationEntry {
+  id                 String                    @id @default(uuid())
+  quotationVersionId String
+  quotationVersion   QuotationVersion          @relation(fields: [quotationVersionId], references: [id], onDelete: Restrict)
+  targetPrice        Decimal?                  @db.Decimal(38, 12)
+  currency           String?
+  customerComments   String
+  concessionsRequested String[]
+  negotiatedAt       DateTime                  @default(now())
+  responsibleUserId  String
+  responsibleUser    User                      @relation("QuotationNegotiationActor", fields: [responsibleUserId], references: [id], onDelete: Restrict)
+  outcome            QuotationNegotiationOutcome @default(OPEN)
+  createdAt          DateTime                  @default(now())
+
+  @@index([quotationVersionId, negotiatedAt])
+}
+
+model EcsCommercialApprovalArticle {
+  id                       String                   @id @default(uuid())
+  approvalId               String
+  approval                 EcsCommercialApproval    @relation(fields: [approvalId], references: [id], onDelete: Restrict)
+  ecsArticleId             String
+  ecsArticle               EcsArticle               @relation(fields: [ecsArticleId], references: [id], onDelete: Restrict)
+  proposedSellingPrice     Decimal?                 @db.Decimal(38, 12)
+  approvedSellingPrice    Decimal                  @db.Decimal(38, 12)
+  minimumNegotiationPrice Decimal                  @db.Decimal(38, 12)
+  maximumNegotiationPrice Decimal                  @db.Decimal(38, 12)
+  currency                 String
+  createdAt                DateTime                 @default(now())
+
+  @@unique([approvalId, ecsArticleId])
+  @@index([ecsArticleId])
+}
+
+model EcsCommercialApprovalLimit {
+  id          String                @id @default(uuid())
+  approvalId  String
+  approval    EcsCommercialApproval @relation(fields: [approvalId], references: [id], onDelete: Restrict)
+  label       String
+  value       Decimal               @db.Decimal(38, 12)
+  unit        String
+  scope       String
+  condition   String
+  createdAt   DateTime              @default(now())
+
+  @@index([approvalId])
+}
+
+model EcsArticle {
+  id                   String                 @id @default(uuid())
+  ecsVersionId         String
+  ecsVersion           EcsVersion             @relation(fields: [ecsVersionId], references: [id], onDelete: Restrict)
+  feasibilityArticleId String
+  feasibilityArticle   FeasibilityArticle     @relation(fields: [feasibilityArticleId], references: [id], onDelete: Restrict)
+  articleCode          String
+  productName          String
+  productFamily        String
+  productKind          FeasibilityProductKind
+  quantity             Decimal?               @db.Decimal(38, 12)
+  quantityUnit         String?
+  engineeringSnapshot  Json
+  proposedSellingPrice Decimal?               @db.Decimal(38, 12)
+  pricingNotes         String?
+  assumptions          String[]
+  costItems            EcsCostItem[]
+  approvalPrices       EcsCommercialApprovalArticle[]
+  quotationArticles    QuotationArticle[]
+
+  @@unique([ecsVersionId, feasibilityArticleId])
+  @@unique([ecsVersionId, articleCode])
+  @@index([feasibilityArticleId])
+}
+
+model EcsCostItem {
+  id                     String                 @id @default(uuid())
+  ecsArticleId           String
+  ecsArticle             EcsArticle             @relation(fields: [ecsArticleId], references: [id], onDelete: Restrict)
+  feasibilityMaterialId  String?
+  feasibilityMaterial    FeasibilityMaterial?   @relation(fields: [feasibilityMaterialId], references: [id], onDelete: Restrict)
+  feasibilityProcessId   String?
+  feasibilityProcess     FeasibilityProcess?    @relation(fields: [feasibilityProcessId], references: [id], onDelete: Restrict)
+  code                   String
+  name                   String
+  category               EcsCostCategory
+  componentRole          String?
+  materialSpecification  Json?
+  chargingBasis          EcsChargingBasis?
+  quantityBasis          EcsQuantityBasis?
+  quantity               Decimal?               @db.Decimal(38, 12)
+  quantityUnit           String?
+  quantityBasisReference String?
+  allowStandardUnitConversion Boolean @default(false)
+  orderCostReference     String?
+  allocationPercent      Decimal?               @db.Decimal(38, 12)
+  unitRate               Decimal?               @db.Decimal(38, 12)
+  rateUnit               String?
+  rateCurrency           String?
+  rateSource             String?
+  rateSourceType         String?
+  rateSourceAttribution  String?
+  rateDate               DateTime?
+  rateClassification     EcsRateClassification  @default(UNREVIEWED)
+  rateReviewReason       String?
+  rateReviewedAt         DateTime?
+  rateReviewedById       String?
+  rateReviewedBy         User?                  @relation("EcsRateReviewer", fields: [rateReviewedById], references: [id], onDelete: Restrict)
+  percentage             Decimal?               @db.Decimal(38, 12)
+  percentageBaseItemIds  String[]
+  applicability          EcsApplicability        @default(CHARGE)
+  applicabilityReason    String?
+  includedInItemId       String?
+  includedInItem         EcsCostItem?            @relation("EcsIncludedCost", fields: [includedInItemId, ecsArticleId], references: [id, ecsArticleId], onDelete: Restrict)
+  includedItems          EcsCostItem[]           @relation("EcsIncludedCost")
+  formulaDependency      String?
+  assumptions            String[]
+  notes                  String?
+
+  @@unique([id, ecsArticleId])
+  @@unique([ecsArticleId, code])
+  @@unique([ecsArticleId, feasibilityMaterialId])
+  @@unique([ecsArticleId, feasibilityProcessId])
+  @@index([feasibilityMaterialId])
+  @@index([feasibilityProcessId])
+  @@index([includedInItemId, ecsArticleId])
+  @@index([rateReviewedById])
+}
+
+// WF-08: immutable authorization snapshots are recorded as successive SDAR versions.
+model SampleDevelopmentRequest {
+  id              String @id @default(uuid())
+  requestNumber   String @unique
+  inquiryId       String
+  customerId      String
+  createdById     String
+  currentVersion  Int @default(1)
+  status          String @default("DRAFT")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  versions        SampleDevelopmentRequestVersion[]
+  @@index([inquiryId, createdAt])
+}
+
+model SampleDevelopmentRequestVersion {
+  id                       String @id @default(uuid())
+  requestId                String
+  request                  SampleDevelopmentRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  version                  Int
+  inquiryId                String
+  ecsVersionId             String?
+  quotationVersionId       String?
+  commercialBasis          String
+  ultimateClient           String?
+  seasonProgram            String?
+  sampleType               String
+  purpose                  String
+  productReference         String
+  specificationSnapshotId  String?
+  b3SnapshotId            String?
+  b4SnapshotId            String?
+  b3Snapshot              TechnicalSpecificationSnapshotReference? @relation("SdarB3", fields: [b3SnapshotId], references: [snapshotId], onDelete: Restrict)
+  b4Snapshot              TechnicalSpecificationSnapshotReference? @relation("SdarB4", fields: [b4SnapshotId], references: [snapshotId], onDelete: Restrict)
+  designVersion            String?
+  quantity                 Decimal @db.Decimal(38, 12)
+  quantityUnit             String
+  requiredDate             DateTime?
+  dispatchDestination      String?
+  customerRequirements     Json?
+  commercialAssumptions    String[] @default([])
+  priceValidity            DateTime?
+  revalidationConditions  String[] @default([])
+  deferredCostingReason   String?
+  customerSeriousness     String?
+  commercialJustification String?
+  costRecoveryResponsibility String?
+  costCurrency             String?
+  expectedMaterialCost     Decimal? @db.Decimal(38, 12)
+  expectedServiceCost      Decimal? @db.Decimal(38, 12)
+  expectedCourierCost      Decimal? @db.Decimal(38, 12)
+  expectedOtherCost        Decimal? @db.Decimal(38, 12)
+  costCeiling              Decimal? @db.Decimal(38, 12)
+  payer                    String?
+  riskAssessment           String?
+  managementDecision      String?
+  managementDecisionById  String?
+  managementDecisionAt    DateTime?
+  productionInputs         Json?
+  internalReviewRequirements String[] @default([])
+  assignedMarketingId      String?
+  dispatchControls        Json?
+  submittedAt              DateTime?
+  approvedAt               DateTime?
+  rejectedAt               DateTime?
+  decisionReason           String?
+  samples                  DevelopmentSample[]
+  purchaseOrderLines       PurchaseOrderLine[]
+  status                   String @default("DRAFT")
+  createdById              String
+  createdAt                DateTime @default(now())
+  @@unique([requestId, version])
+  @@index([inquiryId, status])
+  @@index([ecsVersionId])
+  @@index([quotationVersionId])
+}
+
+// WF-09: sample records remain separate from mandatory PPS/order release controls.
+model DevelopmentSample {
+  id                String @id @default(uuid())
+  sampleNumber      String @unique
+  inquiryId         String
+  sdarVersionId     String
+  sdarVersion       SampleDevelopmentRequestVersion @relation(fields: [sdarVersionId], references: [id], onDelete: Restrict)
+  sampleType        String
+  purpose           String
+  sampleRevision    Int @default(1)
+  physicalSampleId  String?
+  specificationId   String?
+  b3SnapshotId      String?
+  b4SnapshotId      String?
+  b3Snapshot        TechnicalSpecificationSnapshotReference? @relation("SampleB3", fields: [b3SnapshotId], references: [snapshotId], onDelete: Restrict)
+  b4Snapshot        TechnicalSpecificationSnapshotReference? @relation("SampleB4", fields: [b4SnapshotId], references: [snapshotId], onDelete: Restrict)
+  status            String @default("PLANNED")
+  startedAt         DateTime?
+  completedAt       DateTime?
+  productionData    Json?
+  materialLedger    Json?
+  materialTransactions DevelopmentSampleMaterialTransaction[]
+  purchaseOrderLines PurchaseOrderLine[]
+  salesContractLines SalesContractLine[]
+  initialCostReview Json?
+  finalCostReview   Json?
+  validation        Json?
+  counterSample     Json?
+  qaApprovalById    String?
+  qaApprovedAt      DateTime?
+  dispatchData      Json?
+  customerOutcome   Json?
+  createdById       String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  @@index([inquiryId, status])
+  @@index([sdarVersionId])
+  @@unique([sampleNumber, sampleRevision])
+}
+
+model DevelopmentSampleMaterialTransaction {
+  id                 String @id @default(uuid())
+  sampleId           String
+  sample             DevelopmentSample @relation(fields: [sampleId], references: [id], onDelete: Restrict)
+  transactionType    String
+  materialReference  String
+  specification      String?
+  quantity           Decimal @db.Decimal(38, 12)
+  unit               String
+  sourceReference    String?
+  stageCode          String?
+  recordedById       String
+  recordedAt         DateTime @default(now())
+  @@index([sampleId, recordedAt])
+}
+
+// WF-10: PO header versions preserve received documents and commercial state.
+model PurchaseOrder {
+  id                 String @id @default(uuid())
+  customerId         String
+  customer           Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  buyerLegalEntity   String?
+  poNumber           String
+  currentRevision    Int @default(1)
+  status             String @default("RECEIVED")
+  registeredById     String
+  registeredBy       User @relation("PurchaseOrderRegistrar", fields: [registeredById], references: [id], onDelete: Restrict)
+  registeredAt       DateTime @default(now())
+  revisions          PurchaseOrderRevision[]
+  salesContract      SalesContract?
+  erpOrders          ErpOrder[]
+  @@unique([customerId, poNumber])
+  @@index([status, registeredAt])
+}
+
+// WF-11: immutable contract and payment records tied to the verified PO revision.
+model SalesContract {
+  id              String @id @default(uuid())
+  purchaseOrderId String @unique
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  currentRevision Int @default(1)
+  status          String @default("DRAFT")
+  createdById     String
+  createdAt       DateTime @default(now())
+  revisions       SalesContractRevision[]
+  erpOrders       ErpOrder[]
+  @@index([status, createdAt])
+}
+
+model SalesContractRevision {
+  id                  String @id @default(uuid())
+  salesContractId     String
+  salesContract       SalesContract @relation(fields: [salesContractId], references: [id], onDelete: Restrict)
+  poRevisionId        String
+  poRevision          PurchaseOrderRevision @relation(fields: [poRevisionId], references: [id], onDelete: Restrict)
+  revision            Int
+  status              String @default("DRAFT")
+  sellerEntity        String
+  buyerEntity         String
+  invoicingEntity     String?
+  remitterEntity      String?
+  remitterRelationship String?
+  consignee           String?
+  notifyParty         String?
+  ultimateCustomer    String?
+  paymentMethod       String
+  paymentTermsVerifiedById String?
+  paymentTermsVerifiedAt DateTime?
+  paymentTermsEvidence String?
+  currency            String
+  totalValue          Decimal @db.Decimal(38, 12)
+  documentedTotalValue Decimal? @db.Decimal(38, 12)
+  incoterm            String?
+  shipmentSchedule    String?
+  packingTerms        String?
+  testingTerms        String?
+  documentTerms       String?
+  bankDetails         String?
+  sampleReference     String?
+  specialConditions   String?
+  signedCopyRequired  Boolean @default(false)
+  contractNumber      String?
+  issuerEntity        String?
+  acceptanceBasis     String?
+  issuedAt            DateTime?
+  issuedEvidence      String?
+  issuedAttachmentBytes Bytes?
+  issuedAttachmentSha256 String?
+  issuedFilename      String?
+  issuedMediaType     String?
+  acceptedAt          DateTime?
+  acceptedEvidence    String?
+  acceptedAttachmentBytes Bytes?
+  acceptedAttachmentSha256 String?
+  acceptedFilename    String?
+  acceptedMediaType   String?
+  objectionRecorded   Boolean @default(false)
+  createdById         String
+  createdAt           DateTime @default(now())
+  lines               SalesContractLine[]
+  milestones          PaymentMilestone[]
+  discrepancies       SalesContractDiscrepancy[]
+  followups           SalesContractFollowup[]
+  exceptions          FinancialException[]
+  erpOrders           ErpOrder[]
+  @@unique([salesContractId, revision])
+  @@unique([issuerEntity, contractNumber])
+  @@index([poRevisionId, status])
+}
+
+model SalesContractLine {
+  id                 String @id @default(uuid())
+  contractRevisionId String
+  contractRevision   SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  purchaseOrderLineId String
+  purchaseOrderLine  PurchaseOrderLine @relation(fields: [purchaseOrderLineId], references: [id], onDelete: Restrict)
+  developmentSampleId String?
+  developmentSample   DevelopmentSample? @relation(fields: [developmentSampleId], references: [id], onDelete: Restrict)
+  sampleRevision      Int?
+  lineNumber         String
+  skuReference       String?
+  b3SnapshotId       String?
+  b4SnapshotId       String?
+  quantity           Decimal @db.Decimal(38, 12)
+  quantityUnit       String
+  quantityTolerance  String?
+  promisedDeliveryDate DateTime?
+  unitPrice          Decimal @db.Decimal(38, 12)
+  currency           String
+  incoterm           String?
+  shipmentSchedule   String?
+  packingTerms       String?
+  testingTerms       String?
+  sampleReference    String?
+  erpOrderLines      ErpOrderLine[]
+  @@unique([contractRevisionId, lineNumber])
+  @@index([purchaseOrderLineId])
+}
+
+model SalesContractDiscrepancy {
+  id                 String @id @default(uuid())
+  contractRevisionId String
+  contractRevision   SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  field              String
+  poValue            String?
+  contractValue      String?
+  description        String
+  status             String @default("OPEN")
+  resolvedById       String?
+  resolvedAt         DateTime?
+  createdById        String
+  createdAt          DateTime @default(now())
+  @@index([contractRevisionId, status])
+}
+
+model PaymentMilestone {
+  id                 String @id @default(uuid())
+  contractRevisionId String
+  contractRevision   SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  sequence           Int
+  label              String
+  percentage         Decimal? @db.Decimal(9, 6)
+  amount             Decimal @db.Decimal(38, 12)
+  currency           String
+  dueEvent           String
+  dueDate            DateTime?
+  requiredForActivation Boolean @default(true)
+  status             String @default("PAYMENT_EXPECTED")
+  advice             PaymentAdvice[]
+  @@unique([contractRevisionId, sequence])
+  @@index([status, dueDate])
+}
+
+model PaymentAdvice {
+  id                String @id @default(uuid())
+  milestoneId       String
+  milestone         PaymentMilestone @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
+  amount            Decimal @db.Decimal(38, 12)
+  currency          String
+  remitterEntity    String
+  remitterRelationship String?
+  customerInstructionReference String?
+  remitterApprovedById String?
+  remitterApprovedAt DateTime?
+  complianceReviewReference String?
+  bankAccount       String?
+  paymentReference  String
+  adviceDate        DateTime?
+  evidenceReference String
+  status            String @default("CUSTOMER_ADVICE_RECEIVED")
+  receivedById      String
+  receivedAt        DateTime @default(now())
+  credits           PaymentCredit[]
+  @@index([milestoneId, status])
+}
+
+model PaymentCredit {
+  id                String @id @default(uuid())
+  adviceId          String
+  advice            PaymentAdvice @relation(fields: [adviceId], references: [id], onDelete: Restrict)
+  creditedAmount    Decimal @db.Decimal(38, 12)
+  allocatedAmount   Decimal @db.Decimal(38, 12)
+  currency          String
+  bankAccount       String
+  bankReference     String
+  creditedAt        DateTime
+  verifiedById      String
+  verifiedAt        DateTime @default(now())
+  allocationReference String
+  @@index([adviceId, verifiedAt])
+}
+
+model SalesContractFollowup {
+  id                 String @id @default(uuid())
+  contractRevisionId String
+  contractRevision   SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  contactedAt        DateTime
+  channel            String
+  reference          String
+  nextFollowupAt     DateTime?
+  note               String
+  recordedById       String
+  createdAt          DateTime @default(now())
+  @@index([contractRevisionId, contactedAt])
+}
+
+model FinancialException {
+  id                 String @id @default(uuid())
+  contractRevisionId String
+  contractRevision   SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  amountAtRisk       Decimal @db.Decimal(38, 12)
+  currency           String
+  affectedMilestone  String
+  scope              String
+  conditions         String[]
+  reason             String
+  reviewAt           DateTime
+  expiresAt          DateTime
+  status             String @default("APPROVED")
+  approvedById       String
+  approvedAt         DateTime @default(now())
+  revokedById        String?
+  revokedAt          DateTime?
+  revocationReason   String?
+  @@index([contractRevisionId, status, expiresAt])
+}
+
+// WF-12 freezes the cleared commercial scope and authorizes planning only.
+// WF-12: confirmed-order activation and authoritative ICN registration.
+model BbtIcnSequence {
+  id           String @id @default(uuid())
+  sequenceKey  String @unique
+  prefix       String
+  nextValue    Int
+  width        Int
+  active       Boolean @default(true)
+  updatedById  String
+  updatedAt    DateTime @updatedAt
+}
+
+model ErpOrder {
+  id                  String @id @default(uuid())
+  salesContractId     String
+  salesContract       SalesContract @relation(fields: [salesContractId], references: [id], onDelete: Restrict)
+  contractRevisionId  String
+  contractRevision    SalesContractRevision @relation(fields: [contractRevisionId], references: [id], onDelete: Restrict)
+  purchaseOrderId     String
+  purchaseOrder       PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  poRevisionId        String
+  poRevision          PurchaseOrderRevision @relation(fields: [poRevisionId], references: [id], onDelete: Restrict)
+  orderMode           String
+  numberingSource     String?
+  icn                 String? @unique
+  status              String @default("AWAITING_MANAGEMENT_ACTIVATION")
+  revision            Int @default(1)
+  sellerEntity        String
+  buyerEntity         String
+  invoicingEntity     String
+  remitterEntity      String
+  consignee           String
+  notifyParty         String
+  ultimateCustomer    String?
+  paymentMethod       String
+  paymentClearanceStatus String
+  currency            String
+  approvedIncoterm    String?
+  shipmentSchedule    String?
+  financialExceptionIds String[] @default([])
+  exceptionConditionAcknowledgements String[] @default([])
+  bulkProductionBlocked Boolean @default(true)
+  createdById         String
+  createdAt           DateTime @default(now())
+  activatedById       String?
+  activatedAt         DateTime?
+  activationReason    String?
+  activationEvidence  String[] @default([])
+  lines               ErpOrderLine[]
+  @@index([status, createdAt])
+  @@index([purchaseOrderId, poRevisionId])
+}
+
+model ErpOrderLine {
+  id                         String @id @default(uuid())
+  erpOrderId                 String
+  erpOrder                   ErpOrder @relation(fields: [erpOrderId], references: [id], onDelete: Restrict)
+  purchaseOrderLineId        String
+  purchaseOrderLine          PurchaseOrderLine @relation(fields: [purchaseOrderLineId], references: [id], onDelete: Restrict)
+  salesContractLineId        String
+  salesContractLine          SalesContractLine @relation(fields: [salesContractLineId], references: [id], onDelete: Restrict)
+  inquiryId                  String
+  inquiry                    Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  lineNumber                 String
+  skuReference               String
+  b3SnapshotId               String?
+  b3Revision                 Int?
+  b4SnapshotId               String?
+  b4Revision                 Int?
+  approvedSampleId           String
+  approvedSampleRevision     Int
+  sampleStorageLocation      String
+  contractOrderedQuantity    Decimal @db.Decimal(38, 12)
+  quantityUnit               String
+  minusTolerancePercent      Decimal @db.Decimal(9, 6)
+  plusTolerancePercent       Decimal @db.Decimal(9, 6)
+  toleranceEvidenceReference String
+  minimumShipmentQuantity    Decimal @db.Decimal(38, 12)
+  maximumShipmentQuantity    Decimal @db.Decimal(38, 12)
+  managementShipmentTarget   Decimal @db.Decimal(38, 12)
+  internalProductionAllowance Decimal @db.Decimal(38, 12)
+  productionAllowanceUnit    String
+  bomProductionBasisQuantity Decimal @db.Decimal(38, 12)
+  bomProductionBasisUnit     String
+  approvedUnitPrice          Decimal @db.Decimal(38, 12)
+  currency                   String
+  incoterm                   String?
+  deliveryDate               DateTime?
+  @@unique([erpOrderId, lineNumber])
+  @@unique([erpOrderId, purchaseOrderLineId])
+  bomVersions                OrderSpecificBomVersion[]
+  wf14GateA                  Wf14GateA[]
+  wf14GateB                  Wf14GateB[]
+  wf14GateC                  Wf14GateC[]
+  productionSchedules        ProductionSchedule[]
+  productionStageTransactions ProductionStageTransaction[]
+  processorMovements          ProcessorMaterialMovement[]
+  processorReconciliations    ProcessorReconciliation[]
+  packingProfiles            PackingProfile[]
+  finalPieceChecks           FinalPieceCheck[]
+  packingCartons             PackingCarton[]
+  qaCases                    QaComplianceCase[]
+  @@index([inquiryId])
+}
+
+enum OrderBomVersionStatus {
+  DRAFT
+  PENDING_TECHNICAL_VALIDATION
+  PENDING_MERCHANDISE_SPECIFICATION_CONFIRMATION
+  PENDING_FINANCIAL_REVIEW
+  PENDING_MANAGEMENT_APPROVAL
+  APPROVED
+  SUPERSEDED
+  REJECTED
+}
+
+enum BomInventoryCustodyClass {
+  CONSUMED
+  PHYSICALLY_ISSUED_UNCONSUMED
+  USABLE_STORES
+  VERIFIED_VENDOR_HELD
+  RECEIVED_QUARANTINE
+  REJECTED_OR_RETURNED
+  RECEIVED_ACCEPTED
+  FIRM_UNRECEIVED_PURCHASE
+}
+
+model OrderSpecificBomVersion {
+  id                       String @id @default(uuid())
+  erpOrderLineId           String
+  erpOrderLine             ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  version                  Int
+  status                   OrderBomVersionStatus @default(DRAFT)
+  revisionType             String
+  revisionReason           String?
+  productionBasisQuantity  Decimal @db.Decimal(38, 12)
+  productionBasisUnit      String
+  b3SnapshotId             String?
+  b3Revision               Int?
+  b4SnapshotId             String?
+  b4Revision               Int?
+  routeReference           String
+  specificationUnchanged   Boolean @default(true)
+  sourceBomVersionId       String?
+  sourceBomVersion         OrderSpecificBomVersion? @relation("BomVersionRevision", fields: [sourceBomVersionId], references: [id], onDelete: Restrict)
+  revisions                OrderSpecificBomVersion[] @relation("BomVersionRevision")
+  estimatedMaterialCost    Decimal @default(0) @db.Decimal(38, 12)
+  currency                 String
+  originalEcsMaterialCost  Decimal @db.Decimal(38, 12)
+  varianceAmount           Decimal @db.Decimal(38, 12)
+  budgetTolerancePercent   Decimal? @db.Decimal(9, 6)
+  technicalReviewerId      String?
+  technicalReviewedAt      DateTime?
+  merchandiseConfirmedById String?
+  merchandiseConfirmedAt   DateTime?
+  accountsReviewerId       String?
+  accountsReviewedAt       DateTime?
+  approvedById             String?
+  approvedAt                DateTime?
+  approvalScope             String?
+  trialReleaseAuthorized   Boolean @default(false)
+  trialReleaseRequested    Boolean @default(false)
+  bulkReleaseAuthorized    Boolean @default(false)
+  createdById               String
+  createdAt                 DateTime @default(now())
+  items                     OrderSpecificBomMaterial[]
+  routeOperations           OrderBomRouteOperation[]
+  batches                   OrderBomConsumptionBatch[]
+  custody                   OrderBomCustodyRecord[]
+  wf14GateA                 Wf14GateA[]
+  wf14GateB                 Wf14GateB[]
+  wf14GateC                 Wf14GateC[]
+  @@unique([erpOrderLineId, version])
+  @@index([erpOrderLineId, status])
+}
+
+enum Wf14GateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  SUPERSEDED
+  REVIEW_REQUIRED
+}
+
+model Wf14GateA {
+  id                     String @id @default(uuid())
+  erpOrderLineId         String
+  erpOrderLine           ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  bomVersionId           String
+  bomVersion             OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  revision               Int
+  status                 Wf14GateStatus @default(PENDING)
+  lotReference           String
+  stageScope             String[]
+  maximumOutputQuantity  Decimal @db.Decimal(38,12)
+  outputUnit             String
+  maximumMaterialCost    Decimal @db.Decimal(38,12)
+  currency               String
+  validFrom              DateTime
+  expiresAt              DateTime
+  conditions             String[]
+  proposalReason         String
+  proposedById           String
+  approvedById           String?
+  approvedAt             DateTime?
+  managementDecidedById  String?
+  managementDecidedAt    DateTime?
+  decisionReason         String?
+  materialLimits         Wf14GateAMaterialLimit[]
+  activities             Wf14GateAActivity[]
+  gateBs                 Wf14GateB[]
+  createdAt              DateTime @default(now())
+  @@unique([erpOrderLineId, revision])
+  @@index([erpOrderLineId, status, expiresAt])
+}
+
+model Wf14GateAMaterialLimit {
+  id             String @id @default(uuid())
+  gateAId        String
+  gateA          Wf14GateA @relation(fields: [gateAId], references: [id], onDelete: Restrict)
+  bomMaterialId  String
+  maximumQuantity Decimal @db.Decimal(38,12)
+  quantityUnit   String
+  @@unique([gateAId, bomMaterialId])
+}
+
+model Wf14GateAActivity {
+  id                    String @id @default(uuid())
+  gateAId               String
+  gateA                 Wf14GateA @relation(fields: [gateAId], references: [id], onDelete: Restrict)
+  activityType          String
+  stageCode             String
+  materialId            String?
+  quantity              Decimal @db.Decimal(38,12)
+  quantityUnit          String
+  externalTransactionRef String
+  recordedById          String
+  recordedAt            DateTime @default(now())
+  @@index([gateAId, activityType, materialId])
+  @@unique([activityType, externalTransactionRef])
+}
+
+model Wf14GateB {
+  id                    String @id @default(uuid())
+  erpOrderLineId        String
+  erpOrderLine          ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  bomVersionId          String
+  bomVersion            OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  gateAId               String
+  gateA                 Wf14GateA @relation(fields: [gateAId], references: [id], onDelete: Restrict)
+  ppsId                 String
+  pps                   PreProductionSample @relation(fields: [ppsId], references: [id], onDelete: Restrict)
+  status                Wf14GateStatus @default(PENDING)
+  bulkConditionsEvidence String[]
+  physicalManufactureEvidence String[]
+  customerSubmissionRequired Boolean
+  customerDisposition   String
+  customerEvidence      String?
+  customerResponses     Wf14GateBCustomerResponse[]
+  physicalManufactureConfirmed Boolean @default(false)
+  internalQaDisposition String @default("PENDING")
+  qaReviewerId          String?
+  qaReviewedAt          DateTime?
+  retainedSampleLocation String?
+  hardHold              Boolean @default(true)
+  tests                 Wf14GateBTest[]
+  gateCs                Wf14GateC[]
+  createdById           String
+  createdAt             DateTime @default(now())
+  @@index([erpOrderLineId, status])
+}
+
+model Wf14GateBCustomerResponse {
+  id             String @id @default(uuid())
+  gateBId        String
+  gateB          Wf14GateB @relation(fields: [gateBId], references: [id], onDelete: Restrict)
+  disposition    String
+  evidenceReference String
+  responseAt     DateTime
+  recordedById   String
+  recordedAt     DateTime @default(now())
+  @@index([gateBId, recordedAt])
+}
+
+model Wf14GateBTest {
+  id                    String @id @default(uuid())
+  gateBId               String
+  gateB                 Wf14GateB @relation(fields: [gateBId], references: [id], onDelete: Restrict)
+  testCode              String
+  methodReference       String
+  customerLimitReference String?
+  required              Boolean @default(true)
+  critical              Boolean
+  result                String
+  evidenceReference     String
+  recordedById          String
+  recordedAt            DateTime @default(now())
+  @@unique([gateBId, testCode])
+}
+
+model Wf14GateC {
+  id                     String @id @default(uuid())
+  erpOrderLineId         String
+  erpOrderLine           ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  bomVersionId           String
+  bomVersion             OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  gateBId                String
+  gateB                  Wf14GateB @relation(fields: [gateBId], references: [id], onDelete: Restrict)
+  status                 Wf14GateStatus @default(PENDING)
+  lotReference           String
+  stageScope             String[]
+  maximumOutputQuantity  Decimal @db.Decimal(38,12)
+  outputUnit             String
+  expiresAt              DateTime
+  ppcConfirmedById       String?
+  ppcConfirmedAt         DateTime?
+  ppcDisposition         String @default("OUTSTANDING")
+  qaConfirmedById        String?
+  qaConfirmedAt          DateTime?
+  qaDisposition          String @default("OUTSTANDING")
+  merchandisingConfirmedById String?
+  merchandisingConfirmedAt DateTime?
+  merchandisingDisposition String @default("OUTSTANDING")
+  pdScmConfirmedById     String?
+  pdScmConfirmedAt       DateTime?
+  pdScmDisposition       String @default("OUTSTANDING")
+  managementApprovedById String?
+  managementApprovedAt  DateTime?
+  decisionReason         String?
+  releaseConditions      String[]
+  createdById            String
+  createdAt              DateTime @default(now())
+  productionSchedules    ProductionSchedule[]
+  stageTransactions      ProductionStageTransaction[]
+  processorMovements     ProcessorMaterialMovement[]
+  @@index([erpOrderLineId, status, expiresAt])
+}
+
+model ProductionSchedule {
+  id String @id @default(uuid())
+  erpOrderLineId String
+  erpOrderLine ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  gateCId String
+  gateC Wf14GateC @relation(fields: [gateCId], references: [id], onDelete: Restrict)
+  article String
+  operation String
+  stageCode String
+  plannedQuantity Decimal @db.Decimal(38,12)
+  quantityUnit String
+  plannedStartAt DateTime
+  plannedEndAt DateTime
+  status String @default("SCHEDULED")
+  sourceReference String
+  createdById String
+  createdAt DateTime @default(now())
+  @@index([erpOrderLineId, plannedStartAt, status])
+}
+
+model ProductionStageTransaction {
+  id String @id @default(uuid())
+  erpOrderLineId String
+  erpOrderLine ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  gateCId String
+  gateC Wf14GateC @relation(fields: [gateCId], references: [id], onDelete: Restrict)
+  scheduleId String?
+  article String
+  operation String
+  stageCode String
+  inputQuantity Decimal @db.Decimal(38,12)
+  inputUnit String
+  outputQuantity Decimal @db.Decimal(38,12)
+  outputUnit String
+  lossQuantity Decimal @default(0) @db.Decimal(38,12)
+  lossUnit String
+  rejectedQuantity Decimal @default(0) @db.Decimal(38,12)
+  rejectedUnit String
+  reworkQuantity Decimal @default(0) @db.Decimal(38,12)
+  reworkUnit String
+  exceptionNotes String?
+  sourceReference String
+  occurredAt DateTime
+  recordedById String
+  createdAt DateTime @default(now())
+  @@index([erpOrderLineId, stageCode, occurredAt])
+  @@index([gateCId, occurredAt])
+}
+
+model ProcessorMaterialMovement {
+  id String @id @default(uuid())
+  erpOrderLineId String
+  erpOrderLine ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  gateCId String
+  gateC Wf14GateC @relation(fields: [gateCId], references: [id], onDelete: Restrict)
+  processor String
+  article String
+  operation String
+  stageCode String
+  movementType String
+  quantity Decimal @db.Decimal(38,12)
+  quantityUnit String
+  sourceReference String
+  occurredAt DateTime
+  recordedById String
+  createdAt DateTime @default(now())
+  @@index([erpOrderLineId, processor, stageCode, occurredAt])
+  @@unique([movementType, sourceReference])
+}
+
+model ProcessorReconciliation {
+  id String @id @default(uuid())
+  erpOrderLineId String
+  erpOrderLine ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  processor String
+  article String
+  operation String
+  stageCode String
+  internalBalance Decimal @db.Decimal(38,12)
+  processorBalance Decimal @db.Decimal(38,12)
+  quantityUnit String
+  variance Decimal @db.Decimal(38,12)
+  sourceReference String
+  notes String
+  reconciledById String
+  reconciledAt DateTime @default(now())
+  @@index([erpOrderLineId, processor, reconciledAt])
+}
+
+model PackingProfile {
+  id String @id @default(uuid())
+  erpOrderLineId String
+  erpOrderLine ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  revision Int
+  article String
+  colour String
+  size String
+  piecesPerSet Json
+  piecesOrSetsPerCarton Json
+  grossWeightPerCarton Decimal? @db.Decimal(38,12)
+  netWeightPerCarton Decimal? @db.Decimal(38,12)
+  weightUnit String?
+  cartonLength Decimal? @db.Decimal(38,12)
+  cartonWidth Decimal? @db.Decimal(38,12)
+  cartonHeight Decimal? @db.Decimal(38,12)
+  dimensionUnit String?
+  templateReference String?
+  createdById String
+  createdAt DateTime @default(now())
+  cartons PackingCarton[]
+  @@unique([erpOrderLineId, revision])
+}
+
+model FinalPieceCheck {
+  id String @id @default(uuid())
+  erpOrderLineId String
+  erpOrderLine ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  article String
+  colour String
+  size String
+  componentCode String
+  pieceReference String
+  attempt Int
+  disposition String
+  reworked Boolean @default(false)
+  recheckOfId String?
+  checkedById String
+  checkedAt DateTime @default(now())
+  evidenceReference String?
+  cartonLinks PackingCartonPiece[]
+  @@unique([erpOrderLineId, pieceReference, attempt])
+  @@index([erpOrderLineId, article, disposition])
+}
+
+model PackingCarton {
+  id String @id @default(uuid())
+  erpOrderLineId String
+  erpOrderLine ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  packingProfileId String
+  packingProfile PackingProfile @relation(fields: [packingProfileId], references: [id], onDelete: Restrict)
+  cartonNumber String
+  piecesOrSets Int
+  componentCounts Json
+  grossWeight Decimal? @db.Decimal(38,12)
+  netWeight Decimal? @db.Decimal(38,12)
+  weightUnit String?
+  length Decimal? @db.Decimal(38,12)
+  width Decimal? @db.Decimal(38,12)
+  height Decimal? @db.Decimal(38,12)
+  dimensionUnit String?
+  verifiedById String
+  packedAt DateTime @default(now())
+  sourceReference String
+  pieces PackingCartonPiece[]
+  @@unique([erpOrderLineId, cartonNumber])
+}
+
+model PackingCartonPiece {
+  cartonId String
+  carton PackingCarton @relation(fields: [cartonId], references: [id], onDelete: Restrict)
+  finalPieceCheckId String
+  finalPieceCheck FinalPieceCheck @relation(fields: [finalPieceCheckId], references: [id], onDelete: Restrict)
+  @@id([cartonId, finalPieceCheckId])
+  @@unique([finalPieceCheckId])
+}
+
+model QaComplianceCase {
+  id String @id @default(uuid())
+  erpOrderLineId String
+  erpOrderLine ErpOrderLine @relation(fields: [erpOrderLineId], references: [id], onDelete: Restrict)
+  caseType String
+  status String @default("OPEN")
+  qualityHold Boolean @default(false)
+  description String
+  evidenceReferences String[]
+  correctiveAction String?
+  retestResult String?
+  inspectionReference String?
+  complianceReferences String[]
+  concessionReference String?
+  concessionAuthorizedById String?
+  qaDisposition String?
+  qaDispositionById String?
+  qaDispositionAt DateTime?
+  createdById String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([erpOrderLineId, status, qualityHold])
+}
+
+model OrderBomRouteOperation {
+  id              String @id @default(uuid())
+  bomVersionId    String
+  bomVersion      OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  sequence        Int
+  stageCode       String
+  operation       String
+  processReference String
+  sourceReference String
+  @@unique([bomVersionId, sequence])
+}
+
+model OrderSpecificBomMaterial {
+  id                       String @id @default(uuid())
+  bomVersionId             String
+  bomVersion               OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  ecsVersionId             String
+  ecsVersionNumber         Int
+  ecsRevision              Int
+  ecsArticleId             String
+  ecsCostItemId            String
+  quoteVersionId           String
+  quoteVersionNumber       Int
+  quoteRevision            Int
+  quoteArticleId           String
+  frozenQuotationUnitPrice Decimal @db.Decimal(38, 12)
+  frozenQuotationCurrency  String
+  componentRole            String?
+  materialCategory         String
+  materialCode             String
+  materialName             String
+  specification            String
+  composition              String?
+  yarnCountPly             String?
+  color                    String?
+  sourceReference          String
+  quantityUnit             String
+  estimatedRatio           Decimal? @db.Decimal(38, 12)
+  netRequirement           Decimal @db.Decimal(38, 12)
+  lossInclusiveRequirement Decimal @db.Decimal(38, 12)
+  processLossPercent       Decimal? @db.Decimal(9, 6)
+  allowanceQuantity        Decimal? @db.Decimal(38, 12)
+  allowanceUnit            String?
+  calculationBasis         String
+  calculationSource        String
+  includedUpstream         Boolean @default(false)
+  frozenEcsUnitRate        Decimal @db.Decimal(38, 12)
+  frozenEcsRateUnit        String
+  frozenEcsCurrency        String
+  budgetedCost             Decimal @db.Decimal(38, 12)
+  estimatedFirstBatchRatio Decimal? @db.Decimal(38, 12)
+  batches                 OrderBomBatchMaterialConsumption[]
+  @@index([bomVersionId, componentRole])
+  @@index([ecsCostItemId])
+}
+
+model OrderBomConsumptionBatch {
+  id                       String @id @default(uuid())
+  bomVersionId             String
+  bomVersion               OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  batchReference           String
+  controlledLotReference   String
+  greigeQuantity           Decimal @db.Decimal(38, 12)
+  greigeUnit               String
+  actualConsumption        OrderBomBatchMaterialConsumption[]
+  estimatedVsActualSummary String
+  remainingOrderImpact     String
+  financialEffect          String
+  reason                   String
+  recordedById             String
+  recordedAt               DateTime @default(now())
+  @@unique([bomVersionId, batchReference])
+}
+
+model OrderBomBatchMaterialConsumption {
+  id                    String @id @default(uuid())
+  batchId               String
+  batch                 OrderBomConsumptionBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  materialId            String
+  material              OrderSpecificBomMaterial @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  actualConsumed        Decimal @db.Decimal(38, 12)
+  quantityUnit          String
+  actualConsumptionRate Decimal @db.Decimal(38, 12)
+  revisedTotalRequirement Decimal @db.Decimal(38, 12)
+  @@unique([batchId, materialId])
+}
+
+model OrderBomCustodyRecord {
+  id             String @id @default(uuid())
+  snapshotRevision Int @default(1)
+  bomVersionId   String
+  bomVersion     OrderSpecificBomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  materialId    String
+  custodyClass   BomInventoryCustodyClass
+  quantity       Decimal @db.Decimal(38, 12)
+  quantityUnit   String
+  sourceRef      String
+  verified       Boolean @default(false)
+  verifiedById   String?
+  verifiedAt     DateTime?
+  createdAt      DateTime @default(now())
+  @@unique([bomVersionId, snapshotRevision, materialId, custodyClass])
+  @@index([bomVersionId, materialId, custodyClass])
+}
+
+model PurchaseOrderRevision {
+  id                String @id @default(uuid())
+  purchaseOrderId   String
+  purchaseOrder     PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  revision          Int
+  poDate            DateTime?
+  paymentTerms      String?
+  paymentMethod     String?
+  receivedAt        DateTime @default(now())
+  sourceChannel     String
+  originalDocument  String?
+  attachmentRef     String?
+  attachmentBytes   Bytes?
+  attachmentSha256  String?
+  filename          String?
+  mediaType         String?
+  amendmentReason   String?
+  status            String @default("RECEIVED")
+  managementApprovedById String?
+  managementApprovedAt DateTime?
+  managementDecisionReason String?
+  releaseConditions String[] @default([])
+  supersededAt      DateTime?
+  createdById       String
+  lines             PurchaseOrderLine[]
+  verifications     PurchaseOrderVerification[]
+  discrepancies     PurchaseOrderDiscrepancy[]
+  salesContractRevisions SalesContractRevision[]
+  erpOrders             ErpOrder[]
+  @@unique([purchaseOrderId, revision])
+  @@index([status, receivedAt])
+}
+
+model PurchaseOrderLine {
+  id                      String @id @default(uuid())
+  poRevisionId            String
+  poRevision              PurchaseOrderRevision @relation(fields: [poRevisionId], references: [id], onDelete: Restrict)
+  lineNumber              String
+  inquiryId               String
+  inquiry                 Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  ecsVersionId            String?
+  ecsVersion              EcsVersion? @relation(fields: [ecsVersionId], references: [id], onDelete: Restrict)
+  quotationVersionId      String?
+  quotationVersion        QuotationVersion? @relation(fields: [quotationVersionId], references: [id], onDelete: Restrict)
+  sdarVersionId           String?
+  sdarVersion             SampleDevelopmentRequestVersion? @relation(fields: [sdarVersionId], references: [id], onDelete: Restrict)
+  developmentSampleId     String?
+  developmentSample       DevelopmentSample? @relation(fields: [developmentSampleId], references: [id], onDelete: Restrict)
+  skuReference            String?
+  specificationSnapshotId String?
+  b3SnapshotId            String?
+  b4SnapshotId            String?
+  b3Snapshot              TechnicalSpecificationSnapshotReference? @relation("PoLineB3", fields: [b3SnapshotId], references: [snapshotId], onDelete: Restrict)
+  b4Snapshot              TechnicalSpecificationSnapshotReference? @relation("PoLineB4", fields: [b4SnapshotId], references: [snapshotId], onDelete: Restrict)
+  quantity                Decimal @db.Decimal(38, 12)
+  quantityUnit            String
+  quantityTolerance       String?
+  unitPrice               Decimal? @db.Decimal(38, 12)
+  currency                String?
+  promisedDeliveryDate    DateTime?
+  destination             String?
+  incoterm                String?
+  packingRequirement      String?
+  inspectionRequirement  String?
+  verification            Json?
+  salesContractLines      SalesContractLine[]
+  erpOrderLines           ErpOrderLine[]
+  @@unique([poRevisionId, lineNumber])
+  @@index([inquiryId])
+}
+
+model PurchaseOrderVerification {
+  id              String @id @default(uuid())
+  poRevisionId    String
+  poRevision      PurchaseOrderRevision @relation(fields: [poRevisionId], references: [id], onDelete: Restrict)
+  area            String
+  outcome         String
+  evidence        String[] @default([])
+  findings        String[] @default([])
+  verifiedById    String
+  verifiedAt      DateTime @default(now())
+  data            Json @default("{}")
+  @@unique([poRevisionId, area])
+  @@index([area, outcome])
+}
+
+model PurchaseOrderDiscrepancy {
+  id                   String @id @default(uuid())
+  poRevisionId         String
+  poRevision           PurchaseOrderRevision @relation(fields: [poRevisionId], references: [id], onDelete: Restrict)
+  lineId               String?
+  category             String
+  description          String
+  status               String @default("OPEN")
+  customerQuestion     String?
+  customerQueryAt      DateTime?
+  customerResponseRef  String?
+  customerResponseAt   DateTime?
+  resolution           String?
+  resolvedById         String?
+  resolvedAt           DateTime?
+  createdById          String
+  createdAt            DateTime @default(now())
+  @@index([poRevisionId, status])
+}
+
+// PostgreSQL registry keeps MongoDB technical snapshots addressable and auditable.
+model TechnicalSpecificationSnapshotReference {
+  id          String   @id @default(uuid())
+  snapshotId  String   @unique
+  subjectType String
+  subjectId   String
+  specClass   String
+  revision    Int
+  productFamily String?
+  createdById String
+  createdAt   DateTime @default(now())
+  sdarB3      SampleDevelopmentRequestVersion[] @relation("SdarB3")
+  sdarB4      SampleDevelopmentRequestVersion[] @relation("SdarB4")
+  sampleB3    DevelopmentSample[] @relation("SampleB3")
+  sampleB4    DevelopmentSample[] @relation("SampleB4")
+  poLineB3    PurchaseOrderLine[] @relation("PoLineB3")
+  poLineB4    PurchaseOrderLine[] @relation("PoLineB4")
+  feasibilityB3 FeasibilityArticle[] @relation("FeasibilityB3")
+  feasibilityB4 FeasibilityArticle[] @relation("FeasibilityB4")
+
+  @@unique([subjectType, subjectId, specClass, revision])
+  @@index([subjectType, subjectId])
 }

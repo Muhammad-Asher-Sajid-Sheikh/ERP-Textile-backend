@@ -1,4 +1,4 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 import { Prisma } from "../generated/client.js";
 import { text, uuid, pagination } from "./common.validator.js";
 
@@ -45,6 +45,45 @@ const attributes = z
     return Object.keys(value).length <= 100;
   }, "Use at most 100 technical attributes")
   .default({});
+
+const measured = z.strictObject({ quantity: positive, unit });
+const optionalMeasured = measured.nullable().default(null);
+const quantityBasis = z.strictObject({
+  customerRequired: optionalMeasured,
+  contract: optionalMeasured,
+  contractTolerance: z.string().max(200).nullable().default(null),
+  preliminaryProduction: optionalMeasured,
+  additionalProductionAllowance: optionalMeasured,
+  additionalAllowanceApproved: z.boolean().default(false),
+  additionalAllowanceApprovalReference: note.nullable().default(null),
+  piecesPerSet: positive.nullable().default(null),
+  piecesPerSetUnit: unit.nullable().default(null),
+}).superRefine((value, context) => {
+  if (value.additionalAllowanceApproved && !value.additionalAllowanceApprovalReference) {
+    context.addIssue({ code: "custom", path: ["additionalAllowanceApprovalReference"], message: "Approved allowance requires its approval reference" });
+  }
+});
+const adjustment = z.strictObject({
+  stage: text.max(200),
+  classification: z.enum(["PHYSICAL_LOSS", "COSTING_ALLOWANCE"]),
+  rate: nonNegative.nullable().default(null),
+  quantity: nonNegative.nullable().default(null),
+  unit: unit.nullable().default(null),
+  denominator: text.max(200),
+  calculationBasis: text.max(500),
+  sourceReference: note,
+  verificationStatus: z.enum(["UNVERIFIED", "PD_PPC_VERIFIED", "QA_VERIFIED"]),
+  alreadyIncluded: z.boolean(),
+  appliesTo: z.array(z.enum(["ECS", "BOM"])).min(1).max(2),
+});
+const lossAdjustments = z.array(adjustment).max(100).superRefine((values, context) => {
+  const keys = values.map((value) => `${value.stage}:${value.classification}`);
+  if (new Set(keys).size !== keys.length) context.addIssue({ code: "custom", message: "Adjustment stage/classification pairs must be unique" });
+  for (const value of values) {
+    if ((value.quantity === null) !== (value.unit === null)) context.addIssue({ code: "custom", message: `Adjustment ${value.stage} must provide quantity and unit together` });
+    if (value.alreadyIncluded && value.verificationStatus === "UNVERIFIED") context.addIssue({ code: "custom", message: `Already-included adjustment ${value.stage} must have a verified source` });
+  }
+});
 
 export const feasibilityParams = z.object({ id: uuid, feasibilityId: uuid });
 export const feasibilityQuery = z.strictObject(pagination);
@@ -102,6 +141,9 @@ const material = z
     wastagePercent: nonNegative.nullable().default(null),
     minimumProcessingQuantity: positive.nullable().default(null),
     minimumProcessingUnit: unit.nullable().default(null),
+    specificationDetails: z.strictObject({ composition: note.nullable().default(null), yarnCountsAndRoles: z.array(z.strictObject({ count: text.max(100), role: text.max(100) })).max(50).default([]), construction: note.nullable().default(null), accessories: z.array(z.strictObject({ specification: note, quantity: positive, unit, basis: z.enum(["ARTICLE", "SET", "CARTON"]), physicalBomQuantity: z.boolean() })).max(100).default([]) }).nullable().default(null),
+    lossAdjustments: lossAdjustments.nullable().default(null),
+    processingMinimum: z.strictObject({ physicalRequirement: optionalMeasured, minimumChargeableQuantity: optionalMeasured, minimumInvoiceValue: nonNegative.nullable().default(null), currency: text.max(3).nullable().default(null), sourceReference: note.nullable().default(null) }).nullable().default(null),
     technicalAttributes: attributes,
     assumptions: notes.default([]),
     uncertainties: notes.default([]),
@@ -157,6 +199,14 @@ const material = z
 const process = z.strictObject({
   sequence: z.number().int().positive().max(100000),
   operation: text.max(300),
+  costingScope: z.enum(["IN_SCOPE", "INCLUDED_UPSTREAM", "NOT_APPLICABLE"]).default("IN_SCOPE"),
+  costingScopeReason: note.nullable().default(null),
+  quantity: positive.nullable().default(null),
+  quantityUnit: unit.nullable().default(null),
+  verifiedLosses: z.array(z.strictObject({ stage: text.max(200), ratePercent: nonNegative.refine((value) => value.lessThanOrEqualTo(100), "Loss percentage cannot exceed 100"), denominator: text.max(200), sourceReference: note, verificationStatus: z.enum(["PD_PPC_VERIFIED", "QA_VERIFIED"]) })).max(50).nullable().default(null),
+  routeType: z.enum(["YARN_TO_FINISHED", "PURCHASED_GREIGE_TO_FINISHED", "PURCHASED_FINISHED_FABRIC_TO_MADE_UP", "OTHER"]).nullable().default(null),
+  sourceReference: note.nullable().default(null),
+  isVerified: z.boolean().default(false),
   execution: z.enum(["INTERNAL", "OUTSOURCED"]).nullable().default(null),
   capability: note.nullable().default(null),
   processor: note.nullable().default(null),
@@ -164,6 +214,9 @@ const process = z.strictObject({
   technicalDetails: note.nullable().default(null),
   assumptions: notes.default([]),
   limitations: notes.default([]),
+}).superRefine((value, context) => {
+  if ((value.quantity === null) !== (value.quantityUnit === null)) context.addIssue({ code: "custom", path: ["quantityUnit"], message: "Operation quantity and unit must be supplied together" });
+  if (value.costingScope !== "IN_SCOPE" && !value.costingScopeReason) context.addIssue({ code: "custom", path: ["costingScopeReason"], message: "Explain why this operation is excluded or included upstream" });
 });
 const risk = z.strictObject({
   description: note,
@@ -174,6 +227,15 @@ const risk = z.strictObject({
 const article = z
   .strictObject({
     riskAssessment: note.nullable().default(null),
+    routeProfile: z.enum(["TOWEL_SOLID_DYED", "TOWEL_YARN_DYED", "WOVEN_BEDDING_INSTITUTIONAL", "WOVEN_BEDDING_CONSUMER", "PURCHASED_GREIGE_TO_FINISHED", "PURCHASED_FINISHED_FABRIC_TO_MADE_UP", "KNITTED_PRODUCT", "OTHER_CONFIGURED"]).nullable().default(null),
+    finishedWeightBasis: z.strictObject({ quantity: positive, unit: z.enum(["g/piece", "kg/piece", "g/set", "kg/set"]) }).nullable().default(null),
+    dimensions: z.strictObject({ finishedLength: optionalMeasured, finishedWidth: optionalMeasured, cuttingLength: optionalMeasured, cuttingWidth: optionalMeasured, greigeWidth: optionalMeasured, finishedFabricWidth: optionalMeasured, cuttingOrientation: text.max(100).nullable().default(null), piecesAcrossWidth: positive.nullable().default(null), dimensionalChanges: z.array(z.strictObject({ stage: text.max(200), dimension: text.max(100), input: measured, output: measured, sourceReference: note, verificationStatus: z.enum(["UNVERIFIED", "PD_PPC_VERIFIED", "QA_VERIFIED"]) })).max(100).default([]) }).nullable().default(null),
+    accessories: z.array(z.strictObject({ specification: note, quantity: positive, unit, basis: z.enum(["ARTICLE", "SET", "CARTON"]), physicalBomQuantity: z.boolean() })).max(100).default([]),
+    feasibilityDetails: z.strictObject({ capacity: note.nullable().default(null), supplierAvailability: note.nullable().default(null), leadTimeDays: nonNegative.nullable().default(null), moqConflicts: notes.default([]), alternativeRoutes: notes.default([]), evidenceReferences: z.array(note).max(100).default([]) }).nullable().default(null),
+    b3SnapshotId: text.max(200).nullable().default(null),
+    b3Revision: z.number().int().positive().nullable().default(null),
+    b4SnapshotId: text.max(200).nullable().default(null),
+    b4Revision: z.number().int().positive().nullable().default(null),
     code: text.max(100),
     name: text.max(300),
     productFamily: text.max(300),
@@ -231,6 +293,7 @@ export const updateFeasibilityInput = z
     assumptions: notes,
     uncertainties: notes,
     notes: note.nullable().default(null),
+    quantityBasis: quantityBasis.nullable().default(null),
     articles: z.array(article).max(50),
   })
   .refine((value) => {
@@ -250,7 +313,12 @@ export const reviseFeasibilityInput = z.strictObject({
   changeReason: note,
 });
 export const feasibilityRiskDecisionInput = z.strictObject({
-  decision: z.enum(["ACCEPTED", "REJECTED"]),
+  decision: z.enum([
+    "ACCEPTED",
+    "CONDITIONALLY_ACCEPTED",
+    "REJECTED",
+    "RETURNED",
+  ]),
   riskIds: z
     .array(uuid)
     .min(1)
@@ -260,6 +328,14 @@ export const feasibilityRiskDecisionInput = z.strictObject({
     }, "Risk references must be unique"),
   reason: note,
   conditions: notes,
+}).superRefine((value, context) => {
+  if (value.decision === "CONDITIONALLY_ACCEPTED" && value.conditions.length === 0) {
+    context.addIssue({
+      code: "custom",
+      path: ["conditions"],
+      message: "Conditional acceptance requires explicit conditions and mitigation requirements",
+    });
+  }
 });
 export type CreateFeasibility = z.infer<typeof createFeasibilityInput>;
 export type UpdateFeasibility = z.infer<typeof updateFeasibilityInput>;
