@@ -1783,23 +1783,31 @@ export const unlockOWI = async (req: Request, res: Response) => {
       },
     });
 
-    // If a MongoDB record already existed, keep it active without creating a new MongoDB document
+    // Replace postgresOwiId on the existing MongoDB record with the new PostgreSQL record ID
+    let updatedMongoDoc = existingMongoDoc;
     if (existingMongoDoc) {
+      const mongoSet: Record<string, unknown> = {
+        postgresOwiId: newPgRecord.id,
+        version: nextVersion,
+        isActive: true,
+        updatedAt: new Date(),
+      };
+
+      if ("mongoPayloadId" in existingMongoDoc) {
+        mongoSet.mongoPayloadId = existingMongoId;
+      }
+
       await collection.updateOne(
         { _id: existingMongoDoc._id },
-        {
-          $set: {
-            isActive: true,
-            updatedAt: new Date(),
-          },
-        }
+        { $set: mongoSet }
       );
+      updatedMongoDoc = await collection.findOne({ _id: existingMongoDoc._id });
     }
 
     await LogOWIActivity(
       req,
       "CREATE" as AuditActionType,
-      `Unlocked OWI from v${basePg.version} (${basePg.id}) to new v${nextVersion} (${newPgRecord.id}) with isActive=true; linked existing mongoId=${existingMongoId || "none"}`,
+      `Unlocked OWI from v${basePg.version} (${basePg.id}) to new v${nextVersion} (${newPgRecord.id}) with isActive=true; updated mongoId=${existingMongoId || "none"} postgresOwiId=${newPgRecord.id}`,
       userId
     );
 
@@ -1814,7 +1822,7 @@ export const unlockOWI = async (req: Request, res: Response) => {
       isActive: true,
       data: {
         postgresRecord: newPgRecord,
-        mongoRecord: existingMongoDoc ?? null,
+        mongoRecord: updatedMongoDoc ?? null,
       },
     });
   } catch (error: any) {
